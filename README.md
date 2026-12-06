@@ -32,7 +32,7 @@
 
 ### Быстрый старт
 
-1. Скачайте `pulse-hud-v1.0.2-win64.zip` со страницы **[GitHub Releases](https://github.com/88888x88888x88888-ops/pulse-hud/releases/latest)** и распакуйте в любую папку.
+1. Скачайте `pulse-hud-v1.0.3-win64.zip` со страницы **[GitHub Releases](https://github.com/88888x88888x88888-ops/pulse-hud/releases/latest)** и распакуйте в любую папку.
 2. Запустите `pulse-hud.exe`.
 3. Откройте **Настройки** (иконка шестерёнки):
    - **GitHub**: укажите имя пользователя/организации (при желании — PAT для Traffic API).
@@ -51,10 +51,14 @@ cargo test
 cargo build --release
 ```
 
-### Поддержать проект и витрина
+### Поддержать разработку и обратная связь
 
-- **Витрина и каталог всех утилит:** [88888x88888x88888-ops/apps-catalog](https://github.com/88888x88888x88888-ops/apps-catalog) · [Веб-витрина](https://88888x88888x88888-ops.github.io/apps-catalog/)
-- **Поддержать разработку (ЮMoney):** [yoomoney.ru/fundraise/1LP6PQKIMJN.261125](https://yoomoney.ru/fundraise/1LP6PQKIMJN.261125)
+Утилита бесплатна и с открытым исходным кодом. Если она оказалась полезной и экономит вам время, вы можете поддержать выход новых бесплатных утилит для Windows и Android:
+
+- Поставьте звезду (`★ Star`) этому репозиторию — это сильно помогает другим пользователям найти утилиту.
+- Донат / Поддержка автора (ЮMoney): [Поддержать разработку](https://yoomoney.ru/fundraise/1LP6PQKIMJN.261125)
+- Загляните в наш общий каталог релизов: [88888x88888x88888-ops/apps-catalog](https://github.com/88888x88888x88888-ops/apps-catalog) ([Веб-витрина](https://88888x88888x88888-ops.github.io/apps-catalog/))
+- Нашли баг или есть идея для новой функции? Создайте [Issue](https://github.com/88888x88888x88888-ops/pulse-hud/issues).
 
 ---
 
@@ -72,8 +76,9 @@ cargo build --release
 - **Silent Background Auto-Refresh & YooMoney Tray Alerts:** updates silently in the background and fires a native Windows notification when a new donation arrives.
 - **Modern Visualization Stack:** `shadcn/ui` + `Apache ECharts` + `transitions.dev` motion primitives + PNG snapshot export.
 
-### More Apps & Support
+### Support & Feedback
 
-- **Developer:** **88**
-- **All utilities catalog:** [88888x88888x88888-ops/apps-catalog](https://github.com/88888x88888x88888-ops/apps-catalog) · [Web Storefront](https://88888x88888x88888-ops.github.io/apps-catalog/)
-- **Support on YooMoney:** [yoomoney.ru/fundraise/1LP6PQKIMJN.261125](https://yoomoney.ru/fundraise/1LP6PQKIMJN.261125)
+- Give this repository a `★ Star` to help others discover the utility.
+- Support development (YooMoney): [Donate](https://yoomoney.ru/fundraise/1LP6PQKIMJN.261125)
+- Explore our catalog of other free releases: [88888x88888x88888-ops/apps-catalog](https://github.com/88888x88888x88888-ops/apps-catalog)
+- Found a bug or have a feature idea? Open an [Issue](https://github.com/88888x88888x88888-ops/pulse-hud/issues).

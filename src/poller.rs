@@ -1,5 +1,5 @@
 use crate::config::{save_config, AppConfig};
-use crate::github::fetch_github_snapshot;
+use crate::github::{fetch_github_snapshot, resolve_github_token};
 use crate::store::{
     merge_github_snapshot, merge_threads_snapshot, merge_yoomoney_snapshot, save_history,
     SnapshotHistory,
@@ -45,8 +45,13 @@ pub fn spawn_poller(
             };
             let cfg = cfg_lock.read().map(|g| g.clone()).unwrap_or_default();
 
+            let gh_mins = if resolve_github_token(&cfg).is_empty() {
+                cfg.github_interval_mins.max(15)
+            } else {
+                cfg.github_interval_mins.max(1)
+            };
             let do_gh = matches!(manual, Some(RefreshTarget::All | RefreshTarget::GitHub))
-                || last_gh.elapsed() >= Duration::from_secs(cfg.github_interval_mins.max(1) * 60);
+                || last_gh.elapsed() >= Duration::from_secs(gh_mins * 60);
             let do_th = matches!(manual, Some(RefreshTarget::All | RefreshTarget::Threads))
                 || last_th.elapsed() >= Duration::from_secs(cfg.threads_interval_mins.max(1) * 60);
             let do_ym = matches!(manual, Some(RefreshTarget::All | RefreshTarget::YooMoney))

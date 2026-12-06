@@ -302,7 +302,9 @@ pub fn merge_github_snapshot(
         }
     }
 
-    hist.repos = repos;
+    if sync_status.state != "error" {
+        hist.repos = repos;
+    }
     hist.sources.github = sync_status;
     hist.revision = hist.revision.saturating_add(1);
 }
@@ -1151,5 +1153,30 @@ mod tests {
         assert_eq!(arrived2.len(), 1);
         assert_eq!(arrived2[0].operation_id, "op2");
         assert!(arrived2[0].is_new);
+    }
+
+    #[test]
+    fn preserves_cached_repos_on_github_error() {
+        let mut hist = SnapshotHistory::default();
+        hist.repos = vec![RepoSummary {
+            name: "chto-pozhrat".into(),
+            full_name: "demo/chto-pozhrat".into(),
+            stars: 5,
+            total_downloads: 12,
+            ..Default::default()
+        }];
+        merge_github_snapshot(
+            &mut hist,
+            Vec::new(),
+            HashMap::new(),
+            SourceStatus {
+                state: "error".into(),
+                last_sync_at: Some("2026-12-06T20:00:00Z".into()),
+                message: "GitHub API rate limit exceeded (HTTP 403)".into(),
+            },
+        );
+        assert_eq!(hist.repos.len(), 1);
+        assert_eq!(hist.repos[0].stars, 5);
+        assert_eq!(hist.sources.github.state, "error");
     }
 }

@@ -1,6 +1,6 @@
 [package]
 name = "pulse-hud"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2021"
 description = "PulseHUD — Multi-monitor Frosted Glass dashboard for GitHub Releases, Threads & YooMoney donations."
 
