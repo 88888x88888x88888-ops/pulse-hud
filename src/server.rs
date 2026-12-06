@@ -1,0 +1,476 @@
+use crate::config::{save_config, AppConfig};
+use crate::poller::RefreshTarget;
+use crate::store::{
+    build_dashboard, merge_threads_snapshot, save_history, SnapshotHistory, SourceStatus,
+};
+use crate::threads::{normalize_extension_ingest, ExtensionIngestPayload};
+use crate::tray::AppEvent;
+use crate::updater::{apply_update, check_latest_release, unix_now_secs};
+use crate::win32::{list_monitors, set_autostart};
+use crate::yoomoney::exchange_oauth_code;
+use chrono::Utc;
+use rust_embed::Embed;
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, RwLock};
+use tao::event_loop::EventLoopProxy;
+use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
+
+#[derive(Embed)]
+#[folder = "ui/dist"]
+struct UiAssets;
+
+#[derive(Deserialize, Default)]
+struct RefreshBody {
+    source: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ConfigPatch {
+    lang: Option<String>,
+    autostart: Option<bool>,
+    default_monitor: Option<usize>,
+    default_view: Option<String>,
+    fullscreen_on_start: Option<bool>,
+    always_on_top: Option<bool>,
+    lan_access: Option<bool>,
+    demo_mode: Option<bool>,
+    github_username: Option<String>,
+    github_repos_filter: Option<String>,
+    github_token: Option<String>,
+    github_interval_mins: Option<u64>,
+    threads_mode: Option<String>,
+    threads_user_id: Option<String>,
+    threads_token: Option<String>,
+    threads_interval_mins: Option<u64>,
+    yoomoney_mode: Option<String>,
+    yoomoney_token: Option<String>,
+    yoomoney_label: Option<String>,
+    yoomoney_fundraise_url: Option<String>,
+    yoomoney_interval_mins: Option<u64>,
+    yoomoney_notify_tray: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct WindowActionBody {
+    action: String,
+    monitor_id: Option<usize>,
+    value: Option<bool>,
+    url: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct YooMoneyOAuthExchangeBody {
+    client_id: String,
+    #[serde(default)]
+    client_secret: String,
+    redirect_uri: String,
+    code_or_url: String,
+}
+
+fn json_response<T: serde::Serialize>(val: &T, status: u16) -> Response<std::io::Cursor<Vec<u8>>> {
+    let body = serde_json::to_vec(val).unwrap_or_else(|_| b"{}".to_vec());
+    let hdr = Header::from_bytes("Content-Type", "application/json; charset=utf-8").unwrap();
+    Response::from_data(body)
+        .with_status_code(StatusCode(status))
+        .with_header(hdr)
+}
+
+fn cors_json_response<T: serde::Serialize>(
+    val: &T,
+    status: u16,
+    origin: Option<&str>,
+) -> Response<std::io::Cursor<Vec<u8>>> {
+    let mut resp = json_response(val, status);
+    let allow_origin = match origin {
+        Some(o)
+            if o.starts_with("chrome-extension://")
+                || o.starts_with("https://www.threads.com")
+                || o.starts_with("https://www.threads.net")
+                || o.starts_with("http://127.0.0.1") =>
+        {
+            o.to_string()
+        }
+        _ => "http://127.0.0.1".to_string(),
+    };
+    resp.add_header(Header::from_bytes("Access-Control-Allow-Origin", allow_origin).unwrap());
+    resp.add_header(
+        Header::from_bytes(
+            "Access-Control-Allow-Headers",
+            "Content-Type, X-PulseHUD-Token",
+        )
+        .unwrap(),
+    );
+    resp.add_header(
+        Header::from_bytes("Access-Control-Allow-Methods", "POST, GET, OPTIONS").unwrap(),
+    );
+    resp
+}
+
+fn read_body(req: &mut Request) -> String {
+    let mut s = String::new();
+    let _ = req.as_reader().read_to_string(&mut s);
+    s
+}
+
+fn parse_query(url: &str) -> (&str, HashMap<String, String>) {
+    let mut map = HashMap::new();
+    if let Some((path, q)) = url.split_once('?') {
+        for pair in q.split('&') {
+            if let Some((k, v)) = pair.split_once('=') {
+                map.insert(k.to_string(), v.to_string());
+            }
+        }
+        (path, map)
+    } else {
+        (url, map)
+    }
+}
+
+fn guess_mime(path: &str) -> &'static str {
+    if path.ends_with(".html") {
+        "text/html; charset=utf-8"
+    } else if path.ends_with(".js") {
+        "application/javascript; charset=utf-8"
+    } else if path.ends_with(".css") {
+        "text/css; charset=utf-8"
+    } else if path.ends_with(".svg") {
+        "image/svg+xml"
+    } else if path.ends_with(".png") {
+        "image/png"
+    } else if path.ends_with(".json") {
+        "application/json; charset=utf-8"
+    } else {
+        "application/octet-stream"
+    }
+}
+
+pub fn spawn_http_server(
+    cfg_lock: Arc<RwLock<AppConfig>>,
+    cfg_path: PathBuf,
+    hist_lock: Arc<RwLock<SnapshotHistory>>,
+    hist_path: PathBuf,
+    refresh_tx: Sender<RefreshTarget>,
+    proxy: EventLoopProxy<AppEvent>,
+) -> u16 {
+    let initial_cfg = cfg_lock.read().map(|g| g.clone()).unwrap_or_default();
+    let bind_host = if initial_cfg.lan_access {
+        "0.0.0.0"
+    } else {
+        "127.0.0.1"
+    };
+
+    let server = Server::http(format!("{bind_host}:{}", initial_cfg.port))
+        .or_else(|_| Server::http(format!("{bind_host}:0")))
+        .expect("Failed to start PulseHUD HTTP server");
+
+    let actual_port = server.server_addr().to_ip().map(|a| a.port()).unwrap_or(initial_cfg.port);
+
+    std::thread::spawn(move || {
+        for mut req in server.incoming_requests() {
+            let origin = req
+                .headers()
+                .iter()
+                .find(|h| h.field.equiv("Origin"))
+                .map(|h| h.value.as_str().to_string());
+
+            if req.method() == &Method::Options {
+                let resp = cors_json_response(&serde_json::json!({"ok": true}), 204, origin.as_deref());
+                let _ = req.respond(resp);
+                continue;
+            }
+
+            let url_owned = req.url().to_string();
+            let (path, query) = parse_query(&url_owned);
+
+            match (req.method(), path) {
+                (&Method::Get, "/api/health") => {
+                    let rev = hist_lock.read().map(|h| h.revision).unwrap_or(0);
+                    let _ = req.respond(json_response(
+                        &serde_json::json!({
+                            "ok": true,
+                            "version": env!("CARGO_PKG_VERSION"),
+                            "revision": rev,
+                            "port": actual_port
+                        }),
+                        200,
+                    ));
+                }
+                (&Method::Get, "/api/revision") => {
+                    let rev = hist_lock.read().map(|h| h.revision).unwrap_or(0);
+                    let _ = req.respond(json_response(&serde_json::json!({ "revision": rev }), 200));
+                }
+                (&Method::Get, "/api/monitors") => {
+                    let _ = req.respond(json_response(&list_monitors(), 200));
+                }
+                (&Method::Get, "/api/config") => {
+                    let dto = cfg_lock.read().map(|c| c.to_dto()).unwrap();
+                    let _ = req.respond(json_response(&dto, 200));
+                }
+                (&Method::Post, "/api/config") => {
+                    let body = read_body(&mut req);
+                    let patch: ConfigPatch = match serde_json::from_str(&body) {
+                        Ok(p) => p,
+                        Err(e) => {
+                            let _ = req.respond(json_response(&serde_json::json!({"error": e.to_string()}), 400));
+                            continue;
+                        }
+                    };
+                    if let Some(a) = patch.autostart {
+                        let _ = set_autostart(a);
+                    }
+                    let mut trigger_gh = false;
+                    let dto = if let Ok(mut cfg) = cfg_lock.write() {
+                        if let Some(v) = patch.lang { cfg.lang = v; }
+                        if let Some(v) = patch.default_monitor { cfg.default_monitor = v; }
+                        if let Some(v) = patch.default_view { cfg.default_view = v; }
+                        if let Some(v) = patch.fullscreen_on_start { cfg.fullscreen_on_start = v; }
+                        if let Some(v) = patch.always_on_top { cfg.always_on_top = v; }
+                        if let Some(v) = patch.lan_access { cfg.lan_access = v; }
+                        if let Some(v) = patch.demo_mode { cfg.demo_mode = v; }
+                        if let Some(v) = patch.github_username {
+                            if v != cfg.github_username { trigger_gh = true; }
+                            cfg.github_username = v;
+                        }
+                        if let Some(v) = patch.github_repos_filter {
+                            if v != cfg.github_repos_filter { trigger_gh = true; }
+                            cfg.github_repos_filter = v;
+                        }
+                        if let Some(v) = patch.github_token {
+                            if !v.trim().is_empty() {
+                                cfg.github_token = v;
+                                trigger_gh = true;
+                            }
+                        }
+                        if let Some(v) = patch.github_interval_mins { cfg.github_interval_mins = v.max(1); }
+                        if let Some(v) = patch.threads_mode { cfg.threads_mode = v; }
+                        if let Some(v) = patch.threads_user_id { cfg.threads_user_id = v; }
+                        if let Some(v) = patch.threads_token {
+                            if !v.trim().is_empty() { cfg.threads_token = v; }
+                        }
+                        if let Some(v) = patch.threads_interval_mins { cfg.threads_interval_mins = v.max(1); }
+                        if let Some(v) = patch.yoomoney_mode { cfg.yoomoney_mode = v; }
+                        if let Some(v) = patch.yoomoney_token {
+                            if !v.trim().is_empty() { cfg.yoomoney_token = v; }
+                        }
+                        if let Some(v) = patch.yoomoney_label { cfg.yoomoney_label = v; }
+                        if let Some(v) = patch.yoomoney_fundraise_url { cfg.yoomoney_fundraise_url = v; }
+                        if let Some(v) = patch.yoomoney_interval_mins { cfg.yoomoney_interval_mins = v.max(1); }
+                        if let Some(v) = patch.yoomoney_notify_tray { cfg.yoomoney_notify_tray = v; }
+
+                        let _ = save_config(&cfg_path, &cfg);
+                        cfg.to_dto()
+                    } else {
+                        continue;
+                    };
+                    if trigger_gh {
+                        let _ = refresh_tx.send(RefreshTarget::All);
+                    }
+                    let _ = req.respond(json_response(&dto, 200));
+                }
+                (&Method::Get, "/api/dashboard") => {
+                    let period = query.get("period").map(|s| s.as_str()).unwrap_or("30d");
+                    let repo = query.get("repo").map(|s| s.as_str()).unwrap_or("all");
+                    let mut cfg = cfg_lock.read().map(|c| c.clone()).unwrap_or_default();
+                    if let Some(q_lang) = query.get("lang") {
+                        if q_lang == "ru" || q_lang == "en" {
+                            cfg.lang = q_lang.clone();
+                        }
+                    }
+                    let hist = hist_lock.read().map(|h| h.clone()).unwrap_or_default();
+                    let dto = build_dashboard(&hist, &cfg, period, repo);
+                    let _ = req.respond(json_response(&dto, 200));
+                }
+                (&Method::Post, "/api/refresh") => {
+                    let body = read_body(&mut req);
+                    let parsed: RefreshBody = serde_json::from_str(&body).unwrap_or_default();
+                    let target = match parsed.source.as_deref() {
+                        Some("github") => RefreshTarget::GitHub,
+                        Some("threads") => RefreshTarget::Threads,
+                        Some("yoomoney") => RefreshTarget::YooMoney,
+                        _ => RefreshTarget::All,
+                    };
+                    let _ = refresh_tx.send(target);
+                    let _ = req.respond(json_response(&serde_json::json!({ "ok": true }), 200));
+                }
+                (&Method::Post, "/api/threads/ingest") => {
+                    let provided_token = req
+                        .headers()
+                        .iter()
+                        .find(|h| h.field.equiv("X-PulseHUD-Token"))
+                        .map(|h| h.value.as_str().trim().to_string())
+                        .unwrap_or_default();
+                    let expected_token = cfg_lock
+                        .read()
+                        .map(|c| c.extension_token.clone())
+                        .unwrap_or_default();
+
+                    if provided_token.is_empty() || provided_token != expected_token {
+                        let _ = req.respond(cors_json_response(
+                            &serde_json::json!({"error": "Invalid X-PulseHUD-Token"}),
+                            401,
+                            origin.as_deref(),
+                        ));
+                        continue;
+                    }
+
+                    let body = read_body(&mut req);
+                    let payload: ExtensionIngestPayload = match serde_json::from_str(&body) {
+                        Ok(p) => p,
+                        Err(e) => {
+                            let _ = req.respond(cors_json_response(
+                                &serde_json::json!({"error": e.to_string()}),
+                                400,
+                                origin.as_deref(),
+                            ));
+                            continue;
+                        }
+                    };
+                    let (handle, followers, posts) = normalize_extension_ingest(payload);
+                    let cnt = posts.len();
+                    if let Ok(mut h) = hist_lock.write() {
+                        merge_threads_snapshot(
+                            &mut h,
+                            handle,
+                            followers,
+                            posts,
+                            SourceStatus {
+                                state: "ok".into(),
+                                last_sync_at: Some(Utc::now().to_rfc3339()),
+                                message: format!("Chrome Extension synced {cnt} posts"),
+                            },
+                        );
+                        let _ = save_history(&hist_path, &h);
+                    }
+                    let _ = req.respond(cors_json_response(
+                        &serde_json::json!({ "ok": true, "ingested": cnt }),
+                        200,
+                        origin.as_deref(),
+                    ));
+                }
+                (&Method::Post, "/api/window") => {
+                    let body = read_body(&mut req);
+                    if let Ok(act) = serde_json::from_str::<WindowActionBody>(&body) {
+                        match act.action.as_str() {
+                            "move_monitor" => {
+                                if let Some(id) = act.monitor_id {
+                                    let _ = proxy.send_event(AppEvent::MoveToMonitor(id));
+                                }
+                            }
+                            "fullscreen" => {
+                                let _ = proxy.send_event(AppEvent::ToggleFullscreen(act.value));
+                            }
+                            "always_on_top" => {
+                                let _ = proxy.send_event(AppEvent::ToggleAlwaysOnTop(act.value));
+                            }
+                            "minimize" => {
+                                let _ = proxy.send_event(AppEvent::MinimizeWindow);
+                            }
+                            "maximize" => {
+                                let _ = proxy.send_event(AppEvent::ToggleMaximize);
+                            }
+                            "close_to_tray" => {
+                                let _ = proxy.send_event(AppEvent::HideWindow);
+                            }
+                            "open_url" => {
+                                if let Some(url) = act.url {
+                                    let _ = proxy.send_event(AppEvent::OpenUrl(url));
+                                }
+                            }
+                            "open_extension_dir" => {
+                                let _ = proxy.send_event(AppEvent::OpenExtensionDir);
+                            }
+                            _ => {}
+                        }
+                    }
+                    let _ = req.respond(json_response(&serde_json::json!({ "ok": true }), 200));
+                }
+                (&Method::Post, "/api/yoomoney/oauth/exchange") => {
+                    let body = read_body(&mut req);
+                    let parsed: YooMoneyOAuthExchangeBody = match serde_json::from_str(&body) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            let _ = req.respond(json_response(
+                                &serde_json::json!({"ok": false, "message": e.to_string()}),
+                                400,
+                            ));
+                            continue;
+                        }
+                    };
+                    let is_ru = cfg_lock.read().map(|c| c.lang == "ru").unwrap_or(true);
+                    match exchange_oauth_code(
+                        &parsed.client_id,
+                        &parsed.client_secret,
+                        &parsed.redirect_uri,
+                        &parsed.code_or_url,
+                    ) {
+                        Ok(token) => {
+                            if let Ok(mut cfg) = cfg_lock.write() {
+                                cfg.yoomoney_token = token;
+                                let _ = save_config(&cfg_path, &cfg);
+                            }
+                            let _ = refresh_tx.send(RefreshTarget::YooMoney);
+                            let msg = if is_ru {
+                                "OAuth-токен ЮMoney получен и сохранён!"
+                            } else {
+                                "YooMoney OAuth token saved!"
+                            };
+                            let _ = req.respond(json_response(
+                                &serde_json::json!({ "ok": true, "message": msg }),
+                                200,
+                            ));
+                        }
+                        Err(err) => {
+                            let _ = req.respond(json_response(
+                                &serde_json::json!({ "ok": false, "message": err }),
+                                400,
+                            ));
+                        }
+                    }
+                }
+                (&Method::Post, "/api/updater/check") => {
+                    let is_ru = cfg_lock.read().map(|c| c.lang == "ru").unwrap_or(true);
+                    let res = check_latest_release(is_ru);
+                    if let Ok(mut cfg) = cfg_lock.write() {
+                        cfg.last_update_check_ts = unix_now_secs();
+                        let _ = save_config(&cfg_path, &cfg);
+                    }
+                    if let Ok(mut h) = hist_lock.write() {
+                        h.available_update = Some(res.clone());
+                        h.revision = h.revision.saturating_add(1);
+                        let _ = save_history(&hist_path, &h);
+                    }
+                    let _ = req.respond(json_response(&res, 200));
+                }
+                (&Method::Post, "/api/updater/apply") => {
+                    let is_ru = cfg_lock.read().map(|c| c.lang == "ru").unwrap_or(true);
+                    let res = match apply_update(is_ru) {
+                        Ok(msg) => serde_json::json!({"ok": true, "message": msg}),
+                        Err(err) => serde_json::json!({"ok": false, "message": err}),
+                    };
+                    let _ = req.respond(json_response(&res, 200));
+                }
+                _ => {
+                    let rel = path.trim_start_matches('/');
+                    let asset_path = if rel.is_empty() { "index.html" } else { rel };
+                    let file = UiAssets::get(asset_path).or_else(|| UiAssets::get("index.html"));
+                    if let Some(content) = file {
+                        let mime = guess_mime(if UiAssets::get(asset_path).is_some() {
+                            asset_path
+                        } else {
+                            "index.html"
+                        });
+                        let hdr = Header::from_bytes("Content-Type", mime).unwrap();
+                        let _ = req.respond(Response::from_data(content.data.into_owned()).with_header(hdr));
+                    } else {
+                        let _ = req.respond(Response::from_string("Not found").with_status_code(404));
+                    }
+                }
+            }
+        }
+    });
+
+    actual_port
+}

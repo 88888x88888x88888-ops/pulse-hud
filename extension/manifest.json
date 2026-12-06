@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "PulseHUD Threads Sync",
+  "version": "1.0.0",
+  "description": "Local companion extension that syncs your open Threads profile/posts stats directly to PulseHUD on 127.0.0.1.",
+  "permissions": ["storage", "alarms"],
+  "host_permissions": [
+    "https://www.threads.com/*",
+    "https://www.threads.net/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.threads.com/*", "https://www.threads.net/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "PulseHUD Threads Sync"
+  }
+}
