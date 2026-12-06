@@ -225,6 +225,7 @@ pub struct ThreadsProfileDto {
 #[derive(Debug, Clone, Serialize)]
 pub struct DashboardDto {
     pub revision: u64,
+    pub app_version: String,
     pub demo_mode: bool,
     pub period: String,
     pub selected_repo: String,
@@ -785,6 +786,7 @@ pub fn build_dashboard(
 
     DashboardDto {
         revision: hist.revision,
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
         demo_mode: false,
         period: period.to_string(),
         selected_repo: selected_repo.to_string(),
@@ -928,6 +930,7 @@ fn build_demo_dashboard(cfg: &AppConfig, period: &str, selected_repo: &str) -> D
 
     DashboardDto {
         revision: 999,
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
         demo_mode: true,
         period: period.to_string(),
         selected_repo: selected_repo.to_string(),

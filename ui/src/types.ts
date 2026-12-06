@@ -123,6 +123,7 @@ export interface KpiMetric {
 export interface DashboardResponse {
   revision: number;
   demo_mode: boolean;
+  app_version?: string;
   period: Period;
   selected_repo: string;
   generated_at: string;

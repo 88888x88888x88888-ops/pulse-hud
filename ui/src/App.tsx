@@ -201,6 +201,7 @@ export function App() {
           setSettingsTab(tab);
           setSettingsOpen(true);
         }}
+        appVersion={data?.app_version}
         availableUpdateVersion={
           data?.available_update?.available ? data.available_update.latest_version : null
         }
@@ -326,6 +327,7 @@ export function App() {
         open={settingsOpen}
         initialTab={settingsTab}
         lang={lang}
+        appVersion={data?.app_version}
         config={config}
         monitors={monitors}
         onOpenChange={setSettingsOpen}

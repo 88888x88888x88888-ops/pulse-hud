@@ -23,6 +23,7 @@ interface SettingsDialogProps {
   open: boolean;
   initialTab: string;
   lang: Lang;
+  appVersion?: string;
   config: AppConfigDto | null;
   monitors: MonitorInfo[];
   onOpenChange: (open: boolean) => void;
@@ -63,6 +64,7 @@ export function SettingsDialog({
   open,
   initialTab,
   lang,
+  appVersion,
   config,
   monitors,
   onOpenChange,
@@ -758,7 +760,7 @@ export function SettingsDialog({
                   <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 flex items-center justify-between">
                     <div>
                       <div className="text-xs text-[#96A6BD]">{t.settings.currentVersion}</div>
-                      <div className="ph-tabular text-xl font-bold text-white mt-0.5">v1.0.0</div>
+                      <div className="ph-tabular text-xl font-bold text-white mt-0.5">v{appVersion || '1.0.2'}</div>
                     </div>
                     <button
                       type="button"
@@ -792,7 +794,7 @@ export function SettingsDialog({
               {tab === 'about' && (
                 <div className="flex flex-col gap-4 text-xs text-[#D6DFEC] leading-relaxed">
                   <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-                    <div className="text-base font-bold text-white">PulseHUD v1.0.0</div>
+                    <div className="text-base font-bold text-white">PulseHUD v{appVersion || '1.0.2'}</div>
                     <p className="mt-2">{t.settings.aboutDesc}</p>
                   </div>
 
