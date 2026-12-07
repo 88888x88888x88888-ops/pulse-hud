@@ -27,7 +27,7 @@ export const COPY = {
     exportPng: 'PNG-карточка',
     editLayout: 'Настроить сетку',
     lockLayout: 'Зафиксировать',
-    resetLayout: 'Сброс',
+    resetLayout: 'Сбросить сетку',
     layoutHint: 'Режим настройки: перетаскивайте модули за верхнюю панель и тяните за края или угол',
     modules: {
       trend: 'Динамика GitHub и Threads',
@@ -203,7 +203,7 @@ export const COPY = {
     exportPng: 'PNG Card',
     editLayout: 'Customize grid',
     lockLayout: 'Lock grid',
-    resetLayout: 'Reset',
+    resetLayout: 'Reset grid',
     layoutHint: 'Edit mode: drag modules by their top bar and resize from any edge or corner',
     modules: {
       trend: 'GitHub & Threads Trend',

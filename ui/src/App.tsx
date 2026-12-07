@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type * as echartsType from 'echarts/core';
-import { Lock } from 'lucide-react';
+import { Lock, RotateCcw } from 'lucide-react';
 import { Titlebar } from './components/Titlebar';
 import { FilterBar } from './components/FilterBar';
 import { TimelineScrubber } from './components/TimelineScrubber';
@@ -304,26 +304,36 @@ export function App() {
               demoMode={data.demo_mode}
               githubUsername={config?.github_username || ''}
               layoutEditing={layoutEditing}
-              hasCustomLayout={Boolean(savedLayouts[viewMode]?.length)}
               onChangePeriod={setPeriod}
               onChangeRepo={setSelectedRepo}
               onChangeView={setViewMode}
               onExportPng={handleExportPng}
               onToggleLayoutEdit={() => setLayoutEditing((v) => !v)}
-              onResetLayout={handleResetLayout}
             />
 
             {layoutEditing && (
               <div className="rounded-xl border border-[#5EEAD4]/35 bg-[#5EEAD4]/10 px-3.5 py-2 text-xs text-[#CCFBF1] flex items-center justify-between gap-2 shrink-0">
                 <span>{t.layoutHint}</span>
-                <button
-                  type="button"
-                  onClick={() => setLayoutEditing(false)}
-                  className="px-2.5 py-1 rounded-full bg-[#5EEAD4]/20 hover:bg-[#5EEAD4]/35 border border-[#5EEAD4]/50 text-[#5EEAD4] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                >
-                  <Lock className="w-3 h-3" />
-                  {t.lockLayout}
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {Boolean(savedLayouts[viewMode]?.length) && (
+                    <button
+                      type="button"
+                      onClick={handleResetLayout}
+                      className="px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/20 text-[#F4F7FB] font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      {t.resetLayout}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setLayoutEditing(false)}
+                    className="px-2.5 py-1 rounded-full bg-[#5EEAD4]/20 hover:bg-[#5EEAD4]/35 border border-[#5EEAD4]/50 text-[#5EEAD4] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  >
+                    <Lock className="w-3 h-3" />
+                    {t.lockLayout}
+                  </button>
+                </div>
               </div>
             )}
 

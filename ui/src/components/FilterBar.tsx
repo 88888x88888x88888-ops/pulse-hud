@@ -1,4 +1,4 @@
-import { Camera, LayoutGrid, Lock, RotateCcw } from 'lucide-react';
+import { Camera, LayoutGrid, Lock } from 'lucide-react';
 import { COPY } from '../lib/i18n';
 import type { Lang, Period, ViewMode } from '../types';
 
@@ -11,13 +11,11 @@ interface FilterBarProps {
   demoMode: boolean;
   githubUsername: string;
   layoutEditing: boolean;
-  hasCustomLayout: boolean;
   onChangePeriod: (p: Period) => void;
   onChangeRepo: (repo: string) => void;
   onChangeView: (v: ViewMode) => void;
   onExportPng: () => void;
   onToggleLayoutEdit: () => void;
-  onResetLayout: () => void;
 }
 
 const PERIODS: Period[] = ['7d', '30d', '90d', '1y', 'all'];
@@ -32,13 +30,11 @@ export function FilterBar({
   demoMode,
   githubUsername,
   layoutEditing,
-  hasCustomLayout,
   onChangePeriod,
   onChangeRepo,
   onChangeView,
   onExportPng,
   onToggleLayoutEdit,
-  onResetLayout,
 }: FilterBarProps) {
   const t = COPY[lang];
   const visibleRepos = reposList.slice(0, 5);
@@ -101,18 +97,6 @@ export function FilterBar({
               </>
             )}
           </button>
-
-          {(layoutEditing || hasCustomLayout) && (
-            <button
-              type="button"
-              onClick={onResetLayout}
-              title={t.resetLayout}
-              className="h-[34px] px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-xs font-medium text-[#D6DFEC] hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              {t.resetLayout}
-            </button>
-          )}
 
           <button
             type="button"
