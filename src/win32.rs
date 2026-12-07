@@ -78,6 +78,8 @@ const KEY_SET_VALUE: u32 = 0x0002;
 const KEY_QUERY_VALUE: u32 = 0x0001;
 const REG_SZ: u32 = 1;
 const ERROR_ALREADY_EXISTS: u32 = 183;
+const UOI_NAME: i32 = 2;
+const ASFW_ANY: u32 = 0xFFFF_FFFF;
 
 #[link(name = "user32")]
 extern "system" {
@@ -105,6 +107,16 @@ extern "system" {
     pub fn GetWindowThreadProcessId(hwnd: isize, lpdw_process_id: *mut u32) -> u32;
     pub fn FindWindowW(lp_class_name: *const u16, lp_window_name: *const u16) -> isize;
     pub fn PostMessageW(hwnd: isize, msg: u32, wparam: usize, lparam: isize) -> i32;
+    pub fn GetThreadDesktop(dw_thread_id: u32) -> isize;
+    pub fn GetUserObjectInformationW(
+        h_obj: isize,
+        n_index: i32,
+        pv_info: *mut c_void,
+        n_length: u32,
+        lpn_length_needed: *mut u32,
+    ) -> i32;
+    pub fn IsIconic(hwnd: isize) -> i32;
+    pub fn BringWindowToTop(hwnd: isize) -> i32;
     pub fn SendMessageTimeoutW(
         hwnd: isize,
         msg: u32,
@@ -147,6 +159,7 @@ extern "system" {
     fn TerminateProcess(h_process: isize, u_exit_code: u32) -> i32;
     fn WaitForSingleObject(h_handle: isize, dw_milliseconds: u32) -> u32;
     fn GetLastError() -> u32;
+    fn GetCurrentThreadId() -> u32;
     fn GetModuleHandleW(lp_module_name: *const u16) -> isize;
     fn GetProcAddress(hmodule: isize, lp_proc_name: *const u8) -> *const c_void;
 }
@@ -209,6 +222,35 @@ pub fn to_utf16z(s: &str) -> Vec<u16> {
 pub fn default_lang_is_ru() -> bool {
     let lang_id = unsafe { GetUserDefaultUILanguage() };
     (lang_id & 0x03FF) == 0x0019
+}
+
+pub fn current_desktop_name() -> String {
+    let tid = unsafe { GetCurrentThreadId() };
+    let hdesk = unsafe { GetThreadDesktop(tid) };
+    if hdesk == 0 {
+        return "default".to_string();
+    }
+    let mut buf = [0u16; 256];
+    let mut needed: u32 = 0;
+    let ok = unsafe {
+        GetUserObjectInformationW(
+            hdesk,
+            UOI_NAME,
+            buf.as_mut_ptr() as *mut c_void,
+            (buf.len() * mem::size_of::<u16>()) as u32,
+            &mut needed,
+        )
+    };
+    if ok == 0 {
+        return "default".to_string();
+    }
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    let s = String::from_utf16_lossy(&buf[..len]).trim().to_ascii_lowercase();
+    if s.is_empty() {
+        "default".to_string()
+    } else {
+        s
+    }
 }
 
 pub struct SingleInstanceGuard(isize);
@@ -319,7 +361,12 @@ pub fn terminate_stale_instances() -> usize {
 
 pub fn bring_window_to_front(hwnd: isize, keep_topmost: bool, preserve_maximized: bool) {
     unsafe {
-        ShowWindow(hwnd, if preserve_maximized { SW_SHOW } else { SW_RESTORE });
+        AllowSetForegroundWindow(ASFW_ANY);
+        if IsIconic(hwnd) != 0 || !preserve_maximized {
+            ShowWindow(hwnd, SW_RESTORE);
+        } else {
+            ShowWindow(hwnd, SW_SHOW);
+        }
         SetWindowPos(
             hwnd,
             HWND_TOPMOST,
@@ -340,6 +387,7 @@ pub fn bring_window_to_front(hwnd: isize, keep_topmost: bool, preserve_maximized
                 SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
             );
         }
+        BringWindowToTop(hwnd);
         SetForegroundWindow(hwnd);
     }
 }
@@ -567,4 +615,16 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
 
     unsafe { RegCloseKey(hkey) };
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::current_desktop_name;
+
+    #[test]
+    fn current_desktop_name_is_non_empty_lowercase() {
+        let name = current_desktop_name();
+        assert!(!name.is_empty());
+        assert_eq!(name, name.to_ascii_lowercase());
+    }
 }

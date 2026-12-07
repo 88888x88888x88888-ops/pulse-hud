@@ -182,6 +182,7 @@ pub fn spawn_http_server(
     };
 
     let actual_port = server.server_addr().to_ip().map(|a| a.port()).unwrap_or(initial_cfg.port);
+    let ui_desktop = crate::win32::current_desktop_name();
 
     std::thread::spawn(move || {
         for mut req in server.incoming_requests() {
@@ -208,12 +209,27 @@ pub fn spawn_http_server(
                             "ok": true,
                             "version": env!("CARGO_PKG_VERSION"),
                             "revision": rev,
-                            "port": actual_port
+                            "port": actual_port,
+                            "desktop": ui_desktop
                         }),
                         200,
                     ));
                 }
                 (&Method::Post, "/api/wake") => {
+                    if let Some(req_desktop) = query.get("desktop") {
+                        let trimmed = req_desktop.trim();
+                        if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case(&ui_desktop) {
+                            let _ = req.respond(json_response(
+                                &serde_json::json!({
+                                    "ok": false,
+                                    "reason": "different_desktop",
+                                    "desktop": ui_desktop
+                                }),
+                                409,
+                            ));
+                            continue;
+                        }
+                    }
                     let ok = crate::tray::trigger_ui_wake(&proxy, 1500);
                     let status = if ok { 200 } else { 503 };
                     let _ = req.respond(json_response(&serde_json::json!({ "ok": ok }), status));

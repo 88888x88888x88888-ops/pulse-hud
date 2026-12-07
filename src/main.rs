@@ -26,8 +26,19 @@ use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
 use tao::window::WindowBuilder;
 use wry::{WebContext, WebViewBuilder};
 
-fn try_http_wake(port: u16) -> bool {
-    let url = format!("http://127.0.0.1:{port}/api/wake");
+fn encode_query_component(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        .collect()
+}
+
+fn try_http_wake(port: u16, desktop: &str) -> bool {
+    let encoded = encode_query_component(desktop);
+    let url = if encoded.is_empty() {
+        format!("http://127.0.0.1:{port}/api/wake")
+    } else {
+        format!("http://127.0.0.1:{port}/api/wake?desktop={encoded}")
+    };
     let agent = ureq::AgentBuilder::new()
         .timeout(std::time::Duration::from_secs(2))
         .build();
@@ -44,8 +55,9 @@ fn main() {
             if win32::wake_existing_instance() {
                 return;
             }
+            let my_desktop = win32::current_desktop_name();
             let wake_port = load_config(&resolve_data_dir().join("config.json")).port;
-            if try_http_wake(wake_port) {
+            if try_http_wake(wake_port, &my_desktop) {
                 return;
             }
             // Existing instance did not respond within timeout (hung/zombie process): reclaim cleanly

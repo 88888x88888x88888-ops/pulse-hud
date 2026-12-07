@@ -37,7 +37,7 @@
 
 ### Быстрый старт
 
-1. Скачайте `pulse-hud-v1.2.0-win64.zip` со страницы **[GitHub Releases](https://github.com/88888x88888x88888-ops/pulse-hud/releases/latest)** и распакуйте в любую папку.
+1. Скачайте `pulse-hud-v1.2.1-win64.zip` со страницы **[GitHub Releases](https://github.com/88888x88888x88888-ops/pulse-hud/releases/latest)** и распакуйте в любую папку.
 2. Запустите `pulse-hud.exe`.
 3. Откройте **Настройки** (иконка шестерёнки):
    - **GitHub**: укажите имя пользователя/организации (при желании — PAT для Traffic API).
