@@ -83,6 +83,43 @@ export interface DonationRecord {
   is_new?: boolean;
 }
 
+export interface VotbyIdeaRecord {
+  id: string;
+  url: string;
+  title: string;
+  category: string;
+  platform: string;
+  stage: string;
+  created_at: string;
+  updated_at: string;
+  views: number;
+  likes: number;
+  bookmarks: number;
+  comments: number;
+  votes_total: number;
+  ready_to_pay: number;
+  ready_to_use: number;
+  ready_to_participate: number;
+  ready_to_invest: number;
+}
+
+export interface VotbySummary {
+  user_id: string;
+  user_name: string;
+  followers_count: number;
+  total_user_ideas: number;
+  published_count: number;
+  total_views: number;
+  total_likes: number;
+  total_bookmarks: number;
+  total_comments: number;
+  total_votes: number;
+  ready_to_pay: number;
+  ready_to_use: number;
+  ready_to_participate: number;
+  ready_to_invest: number;
+}
+
 export interface FundraiseProgress {
   url: string;
   collected: number | null;
@@ -151,10 +188,13 @@ export interface DashboardResponse {
   best_hours: BestHourSlot[];
   donations: DonationRecord[];
   fundraise: FundraiseProgress;
+  votby_ideas: VotbyIdeaRecord[];
+  votby_summary: VotbySummary;
   sources: {
     github: SourceStatus;
     threads: SourceStatus;
     yoomoney: SourceStatus;
+    votby?: SourceStatus;
   };
   available_update?: {
     current_version: string;
@@ -190,4 +230,6 @@ export interface AppConfigDto {
   yoomoney_fundraise_url: string;
   yoomoney_interval_mins: number;
   yoomoney_notify_tray: boolean;
+  votby_profile: string;
+  votby_interval_mins: number;
 }

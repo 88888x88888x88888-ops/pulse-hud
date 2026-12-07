@@ -30,7 +30,7 @@ export function HudView({ lang, data, visibleSeries }: HudViewProps) {
       </div>
 
       {/* Bottom compact live telemetry ticker strip designed for 1280x720 & 1920x1080 2nd screen */}
-      <div className="ph-card px-4 py-2.5 rounded-2xl shrink-0 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+      <div className="ph-card px-4 py-2.5 rounded-2xl shrink-0 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
         <div className="flex items-center justify-between gap-2 min-w-0">
           <span className="text-[#96A6BD] uppercase text-[10px] font-semibold tracking-wider shrink-0">
             GitHub
@@ -61,6 +61,17 @@ export function HudView({ lang, data, visibleSeries }: HudViewProps) {
             {latestDonation
               ? `+${formatNum(latestDonation.amount, lang)} ₽ (${formatRelativeTime(latestDonation.datetime, lang)})`
               : t.sections.noDonations}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 min-w-0 md:border-l md:border-white/10 md:pl-3">
+          <span className="text-[#96A6BD] uppercase text-[10px] font-semibold tracking-wider shrink-0">
+            {lang === 'ru' ? 'Вот бы!' : 'Votby'}
+          </span>
+          <span className="ph-tabular text-[#FBBF24] truncate">
+            {data.votby_summary.published_count > 0
+              ? `${formatNum(data.votby_summary.total_views, lang)} views · ${formatNum(data.votby_summary.total_votes, lang)} votes`
+              : t.sections.votbyPublishedLabel + ': 0'}
           </span>
         </div>
       </div>

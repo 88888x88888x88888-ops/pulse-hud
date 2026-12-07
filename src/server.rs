@@ -51,6 +51,8 @@ struct ConfigPatch {
     yoomoney_fundraise_url: Option<String>,
     yoomoney_interval_mins: Option<u64>,
     yoomoney_notify_tray: Option<bool>,
+    votby_profile: Option<String>,
+    votby_interval_mins: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -162,9 +164,21 @@ pub fn spawn_http_server(
         "127.0.0.1"
     };
 
-    let server = Server::http(format!("{bind_host}:{}", initial_cfg.port))
-        .or_else(|_| Server::http(format!("{bind_host}:0")))
-        .expect("Failed to start PulseHUD HTTP server");
+    let server = {
+        let mut bound = None;
+        for attempt in 0..10 {
+            if let Ok(s) = Server::http(format!("{bind_host}:{}", initial_cfg.port)) {
+                bound = Some(s);
+                break;
+            }
+            if attempt < 9 {
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+        }
+        bound
+            .or_else(|| Server::http(format!("{bind_host}:0")).ok())
+            .expect("Failed to start PulseHUD HTTP server")
+    };
 
     let actual_port = server.server_addr().to_ip().map(|a| a.port()).unwrap_or(initial_cfg.port);
 
@@ -198,6 +212,11 @@ pub fn spawn_http_server(
                         200,
                     ));
                 }
+                (&Method::Post, "/api/wake") => {
+                    let ok = crate::tray::trigger_ui_wake(&proxy, 1500);
+                    let status = if ok { 200 } else { 503 };
+                    let _ = req.respond(json_response(&serde_json::json!({ "ok": ok }), status));
+                }
                 (&Method::Get, "/api/revision") => {
                     let rev = hist_lock.read().map(|h| h.revision).unwrap_or(0);
                     let _ = req.respond(json_response(&serde_json::json!({ "revision": rev }), 200));
@@ -222,6 +241,7 @@ pub fn spawn_http_server(
                         let _ = set_autostart(a);
                     }
                     let mut trigger_gh = false;
+                    let mut trigger_vb = false;
                     let dto = if let Ok(mut cfg) = cfg_lock.write() {
                         if let Some(v) = patch.lang { cfg.lang = v; }
                         if let Some(v) = patch.default_monitor { cfg.default_monitor = v; }
@@ -259,6 +279,11 @@ pub fn spawn_http_server(
                         if let Some(v) = patch.yoomoney_fundraise_url { cfg.yoomoney_fundraise_url = v; }
                         if let Some(v) = patch.yoomoney_interval_mins { cfg.yoomoney_interval_mins = v.max(1); }
                         if let Some(v) = patch.yoomoney_notify_tray { cfg.yoomoney_notify_tray = v; }
+                        if let Some(v) = patch.votby_profile {
+                            if v != cfg.votby_profile { trigger_vb = true; }
+                            cfg.votby_profile = v;
+                        }
+                        if let Some(v) = patch.votby_interval_mins { cfg.votby_interval_mins = v.max(1); }
 
                         let _ = save_config(&cfg_path, &cfg);
                         cfg.to_dto()
@@ -267,6 +292,8 @@ pub fn spawn_http_server(
                     };
                     if trigger_gh {
                         let _ = refresh_tx.send(RefreshTarget::All);
+                    } else if trigger_vb {
+                        let _ = refresh_tx.send(RefreshTarget::Votby);
                     }
                     let _ = req.respond(json_response(&dto, 200));
                 }
@@ -290,6 +317,7 @@ pub fn spawn_http_server(
                         Some("github") => RefreshTarget::GitHub,
                         Some("threads") => RefreshTarget::Threads,
                         Some("yoomoney") => RefreshTarget::YooMoney,
+                        Some("votby") => RefreshTarget::Votby,
                         _ => RefreshTarget::All,
                     };
                     let _ = refresh_tx.send(target);

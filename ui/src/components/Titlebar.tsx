@@ -99,7 +99,7 @@ export function Titlebar({
             {t.appName}
           </span>
           <span className="ph-tabular text-[11px] text-[#96A6BD] px-1.5 py-0.5 rounded bg-white/5 border border-white/10 whitespace-nowrap">
-            v{appVersion || '1.0.2'}
+            v{appVersion || '1.1.0'}
           </span>
           {availableUpdateVersion && (
             <button
@@ -141,6 +141,15 @@ export function Titlebar({
           >
             <span className={`w-1.5 h-1.5 rounded-full ${dotColor(sources?.yoomoney)}`} />
             ЮMoney
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSettings('votby')}
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 whitespace-nowrap cursor-pointer transition-colors"
+            title={sources?.votby?.message ?? 'votby.ru'}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${dotColor(sources?.votby)}`} />
+            {lang === 'ru' ? 'Вот бы!' : 'Votby'}
           </button>
           <span className="text-[#96A6BD] ml-1 whitespace-nowrap">
             {manualRefreshing ? t.syncing : `${t.syncedAgo}: ${formatRelativeTime(lastSyncIso, lang)}`}

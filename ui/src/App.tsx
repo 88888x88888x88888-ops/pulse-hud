@@ -9,6 +9,7 @@ import { RepoDonutCard } from './components/RepoDonutCard';
 import { ReleasesCard } from './components/ReleasesCard';
 import { ThreadsCard } from './components/ThreadsCard';
 import { DonationsCard } from './components/DonationsCard';
+import { VotbyCard } from './components/VotbyCard';
 import { HudView } from './components/HudView';
 import { SettingsDialog } from './components/SettingsDialog';
 import { useDashboard } from './hooks/useDashboard';
@@ -177,6 +178,7 @@ export function App() {
     data?.sources.github.last_sync_at ||
     data?.sources.threads.last_sync_at ||
     data?.sources.yoomoney.last_sync_at ||
+    data?.sources.votby?.last_sync_at ||
     data?.generated_at ||
     null;
 
@@ -312,6 +314,21 @@ export function App() {
                       onCheckNow={() => void triggerManualRefresh('yoomoney')}
                     />
                   </div>
+                </section>
+
+                <section className="pb-4">
+                  <VotbyCard
+                    lang={lang}
+                    summary={data.votby_summary}
+                    ideas={data.votby_ideas}
+                    source={data.sources.votby}
+                    checking={manualRefreshing}
+                    onCheckNow={() => void triggerManualRefresh('votby')}
+                    onOpenSettings={() => {
+                      setSettingsTab('votby');
+                      setSettingsOpen(true);
+                    }}
+                  />
                 </section>
               </>
             )}

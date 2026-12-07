@@ -32,6 +32,8 @@ pub struct AppConfig {
     pub yoomoney_fundraise_url: String,
     pub yoomoney_interval_mins: u64,
     pub yoomoney_notify_tray: bool,
+    pub votby_profile: String,
+    pub votby_interval_mins: u64,
     pub last_update_check_ts: u64,
 }
 
@@ -61,6 +63,8 @@ pub struct AppConfigDto {
     pub yoomoney_fundraise_url: String,
     pub yoomoney_interval_mins: u64,
     pub yoomoney_notify_tray: bool,
+    pub votby_profile: String,
+    pub votby_interval_mins: u64,
     pub last_update_check_ts: u64,
 }
 
@@ -106,6 +110,8 @@ impl Default for AppConfig {
             yoomoney_fundraise_url: String::new(),
             yoomoney_interval_mins: 3,
             yoomoney_notify_tray: true,
+            votby_profile: String::new(),
+            votby_interval_mins: 15,
             last_update_check_ts: 0,
         }
     }
@@ -138,6 +144,8 @@ impl AppConfig {
             yoomoney_fundraise_url: self.yoomoney_fundraise_url.clone(),
             yoomoney_interval_mins: self.yoomoney_interval_mins,
             yoomoney_notify_tray: self.yoomoney_notify_tray,
+            votby_profile: self.votby_profile.clone(),
+            votby_interval_mins: self.votby_interval_mins,
             last_update_check_ts: self.last_update_check_ts,
         }
     }
@@ -160,29 +168,68 @@ pub fn resolve_data_dir() -> PathBuf {
     dir
 }
 
+fn parse_config_str(raw: &str) -> Option<AppConfig> {
+    let clean = raw.trim_start_matches('\u{FEFF}').trim();
+    if clean.is_empty() {
+        return None;
+    }
+    serde_json::from_str::<AppConfig>(clean).ok()
+}
+
 pub fn load_config(path: &Path) -> AppConfig {
-    let Ok(raw) = fs::read_to_string(path) else {
+    let bak_path = path.with_extension("json.bak");
+    for attempt in 0..3 {
+        if let Ok(raw) = fs::read_to_string(path) {
+            if let Some(mut cfg) = parse_config_str(&raw) {
+                if cfg.extension_token.trim().is_empty() {
+                    cfg.extension_token = generate_extension_token();
+                    let _ = save_config(path, &cfg);
+                }
+                return cfg;
+            }
+        }
+        if attempt < 2 {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+        }
+    }
+
+    if let Ok(raw_bak) = fs::read_to_string(&bak_path) {
+        if let Some(mut cfg) = parse_config_str(&raw_bak) {
+            if cfg.extension_token.trim().is_empty() {
+                cfg.extension_token = generate_extension_token();
+            }
+            let _ = save_config(path, &cfg);
+            return cfg;
+        }
+    }
+
+    if !path.exists() && !bak_path.exists() {
         let cfg = AppConfig::default();
         let _ = save_config(path, &cfg);
         return cfg;
-    };
-    let clean = raw.trim_start_matches('\u{FEFF}');
-    let mut cfg: AppConfig = serde_json::from_str(clean).unwrap_or_default();
-    if cfg.extension_token.trim().is_empty() {
-        cfg.extension_token = generate_extension_token();
-        let _ = save_config(path, &cfg);
     }
-    cfg
+
+    // Primary and backup both unreadable/corrupt: return defaults in memory without clobbering user file
+    AppConfig::default()
 }
 
 pub fn save_config(path: &Path, cfg: &AppConfig) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
+    if let Ok(existing_raw) = fs::read_to_string(path) {
+        if parse_config_str(&existing_raw).is_some() {
+            let bak = path.with_extension("json.bak");
+            let _ = fs::copy(path, bak);
+        }
+    }
     let json = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, json).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, path).map_err(|e| e.to_string())?;
+    if fs::rename(&tmp, path).is_err() {
+        fs::copy(&tmp, path).map_err(|e| e.to_string())?;
+        let _ = fs::remove_file(&tmp);
+    }
     Ok(())
 }
 
@@ -202,6 +249,20 @@ mod tests {
         assert_eq!(loaded.github_username, "demo");
         assert_eq!(loaded.port, 19000);
         assert!(loaded.extension_token.starts_with("ph_"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn load_config_recovers_from_backup_when_primary_corrupt() {
+        let dir = std::env::temp_dir().join(format!("pulsehud_cfg_bak_test_{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let path = dir.join("config.json");
+        let bak_path = path.with_extension("json.bak");
+        fs::write(&bak_path, "{\"github_username\":\"88888\",\"extension_token\":\"ph_abc\"}").unwrap();
+        fs::write(&path, "{broken json").unwrap();
+        let loaded = load_config(&path);
+        assert_eq!(loaded.github_username, "88888");
+        assert_eq!(loaded.extension_token, "ph_abc");
         let _ = fs::remove_dir_all(&dir);
     }
 }

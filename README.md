@@ -1,6 +1,6 @@
 # PulseHUD
 
-Универсальный мультимониторный дашборд в стиле **Frosted Translucent Glass (`RU | EN`)** для Windows 10/11: статистика релизов и трафика **GitHub**, аналитика публикаций **Threads** и фоновая проверка донатов **ЮMoney** — в одном портативном `.exe` и в локальной сети.
+Универсальный мультимониторный дашборд в стиле **Frosted Translucent Glass (`RU | EN`)** для Windows 10/11: статистика релизов и трафика **GitHub**, аналитика публикаций **Threads**, телеметрия идей **«Вот бы!» (`votby.ru`)** и фоновая проверка донатов **ЮMoney** — в одном портативном `.exe` и в локальной сети.
 
 > **Русский** | **[English ↓](#english)**
 
@@ -25,6 +25,8 @@
 - **Донаты ЮMoney (OAuth API + страница сбора):**
   - Незаметная фоновая проверка поступлений через `yoomoney.ru/api/operation-history` с отображением суммы, комментариев и всплывающим уведомлением Windows о новом донате.
   - Опциональная проверка публичной страницы сбора `yoomoney.ru/fundraise/...`.
+- **Идеи «Вот бы!» (`votby.ru`):**
+  - Автоматический сбор статистики по всем опубликованным (и будущим одобренным) идеям профиля: просмотры, лайки, закладки, комментарии, общее число голосов и детальная разбивка по вариантам (`Готов платить`, `Готов использовать`, `Готов участвовать`, `Готов инвестировать`) — без токенов и накрутки просмотров.
 - **Стек интерфейса без визуального шума:** React + TypeScript + Tailwind CSS + `shadcn/ui` + `Apache ECharts` + плавные переходы `transitions.dev`.
 - **Стандарт Windows-утилиты:** автозапуск с Windows, защита от дублей (`Single Instance`), восстановление иконки в трее после перезапуска `explorer.exe`, переключатель `RU | EN` и встроенное обновление с GitHub Releases.
 
@@ -32,12 +34,13 @@
 
 ### Быстрый старт
 
-1. Скачайте `pulse-hud-v1.0.3-win64.zip` со страницы **[GitHub Releases](https://github.com/88888x88888x88888-ops/pulse-hud/releases/latest)** и распакуйте в любую папку.
+1. Скачайте `pulse-hud-v1.1.0-win64.zip` со страницы **[GitHub Releases](https://github.com/88888x88888x88888-ops/pulse-hud/releases/latest)** и распакуйте в любую папку.
 2. Запустите `pulse-hud.exe`.
 3. Откройте **Настройки** (иконка шестерёнки):
    - **GitHub**: укажите имя пользователя/организации (при желании — PAT для Traffic API).
    - **Threads**: откройте папку `extension/` через `chrome://extensions` (Режим разработчика → *Загрузить распакованное расширение*) и вставьте токен сопряжения из вкладки *Threads*.
    - **ЮMoney**: вставьте OAuth-токен (`operation-history`) и/или ссылку `https://yoomoney.ru/fundraise/...`.
+   - **Вот бы! (`votby.ru`)**: вставьте ссылку на ваш профиль `https://votby.ru/profile/...` (токены и cookie не нужны).
 
 ### Сборка из исходников
 
@@ -66,7 +69,7 @@ cargo build --release
 
 ![PulseHUD — Analytics (EN)](assets/screenshot-main-en.png)
 
-**PulseHUD** is a portable Windows 10/11 desktop & multi-monitor Frosted Translucent Glass dashboard combining **GitHub Releases & Traffic**, **Threads Analytics** (Chrome Extension local sync + official Threads Graph API), and **YooMoney Donations** polling into one standalone Rust + WebView2 application.
+**PulseHUD** is a portable Windows 10/11 desktop & multi-monitor Frosted Translucent Glass dashboard combining **GitHub Releases & Traffic**, **Threads Analytics** (Chrome Extension local sync + official Threads Graph API), **Votby.ru Ideas Telemetry** (views, likes, bookmarks, comments & 4 poll vote tiers), and **YooMoney Donations** polling into one standalone Rust + WebView2 application.
 
 ### Key Highlights
 

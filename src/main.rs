@@ -8,6 +8,7 @@ mod store;
 mod threads;
 mod tray;
 mod updater;
+mod votby;
 mod win32;
 mod yoomoney;
 
@@ -25,15 +26,39 @@ use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
 use tao::window::WindowBuilder;
 use wry::{WebContext, WebViewBuilder};
 
+fn try_http_wake(port: u16) -> bool {
+    let url = format!("http://127.0.0.1:{port}/api/wake");
+    let agent = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(2))
+        .build();
+    matches!(agent.post(&url).call(), Ok(resp) if resp.status() == 200)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let start_minimized = args.iter().any(|a| a == "--minimized" || a == "--tray");
 
     let _single_mutex = match win32::ensure_single_instance() {
-        Some(m) => m,
+        Some(m) => Some(m),
         None => {
-            win32::wake_existing_instance();
-            return;
+            if win32::wake_existing_instance() {
+                return;
+            }
+            let wake_port = load_config(&resolve_data_dir().join("config.json")).port;
+            if try_http_wake(wake_port) {
+                return;
+            }
+            // Existing instance did not respond within timeout (hung/zombie process): reclaim cleanly
+            win32::terminate_stale_instances();
+            let mut acquired = None;
+            for _ in 0..15 {
+                if let Some(m) = win32::ensure_single_instance() {
+                    acquired = Some(m);
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            acquired
         }
     };
 
@@ -121,20 +146,36 @@ fn main() {
             .unwrap_or_else(|_| data_dir.to_string_lossy().into_owned());
         PathBuf::from(local).join("PulseHUD").join("WebView2")
     };
-    let mut web_ctx = WebContext::new(Some(wv_data_dir));
+    let mut web_ctx = WebContext::new(Some(wv_data_dir.clone()));
     let url = format!("http://127.0.0.1:{port}/");
 
-    let drag_proxy = proxy.clone();
-    let _webview = WebViewBuilder::new_with_web_context(&mut web_ctx)
-        .with_url(&url)
-        .with_transparent(true)
-        .with_ipc_handler(move |req| {
-            if req.body() == "drag" {
-                let _ = drag_proxy.send_event(AppEvent::DragWindow);
+    let _webview = {
+        let mut built = None;
+        for attempt in 0..6 {
+            let drag_proxy = proxy.clone();
+            match WebViewBuilder::new_with_web_context(&mut web_ctx)
+                .with_url(&url)
+                .with_transparent(true)
+                .with_ipc_handler(move |req| {
+                    if req.body() == "drag" {
+                        let _ = drag_proxy.send_event(AppEvent::DragWindow);
+                    }
+                })
+                .build(&window)
+            {
+                Ok(wv) => {
+                    built = Some(wv);
+                    break;
+                }
+                Err(_) if attempt < 5 => {
+                    std::thread::sleep(std::time::Duration::from_millis(400));
+                    web_ctx = WebContext::new(Some(wv_data_dir.clone()));
+                }
+                Err(e) => panic!("Failed to initialize WebView2: {e}"),
             }
-        })
-        .build(&window)
-        .expect("Failed to initialize WebView2");
+        }
+        built.expect("Failed to initialize WebView2")
+    };
 
     let mut is_fullscreen = start_fullscreen;
     let mut is_maximized = false;
@@ -177,10 +218,21 @@ fn main() {
                 }
             }
             Event::UserEvent(app_ev) => match app_ev {
+                AppEvent::ShowWindow(token) => {
+                    is_visible = true;
+                    window.set_minimized(false);
+                    window.set_visible(true);
+                    win32::bring_window_to_front(hwnd, is_topmost, is_fullscreen || is_maximized);
+                    window.set_focus();
+                    win32::apply_frosted_acrylic(hwnd, !(is_fullscreen || is_maximized));
+                    tray::ack_wake(token);
+                }
                 AppEvent::ToggleShowHide => {
                     is_visible = !is_visible;
                     window.set_visible(is_visible);
                     if is_visible {
+                        window.set_minimized(false);
+                        win32::bring_window_to_front(hwnd, is_topmost, is_fullscreen || is_maximized);
                         window.set_focus();
                         win32::apply_frosted_acrylic(hwnd, !(is_fullscreen || is_maximized));
                     }
@@ -355,7 +407,9 @@ fn main() {
                     }
                 }
                 AppEvent::QuitApp => {
+                    tray::shutdown_tray();
                     *control_flow = ControlFlow::Exit;
+                    std::process::exit(0);
                 }
             },
             _ => {}

@@ -62,6 +62,13 @@ pub const SWP_SHOWWINDOW: u32 = 0x0040;
 pub const SW_SHOW: i32 = 5;
 pub const SW_RESTORE: i32 = 9;
 pub const WM_USER_WAKE: u32 = 0x0400 + 77;
+pub const WAKE_ACK_MAGIC: usize = 0x5055_4C53;
+
+const SMTO_BLOCK: u32 = 0x0001;
+const SMTO_ABORTIFHUNG: u32 = 0x0002;
+const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
+const PROCESS_TERMINATE: u32 = 0x0001;
+const SYNCHRONIZE: u32 = 0x0010_0000;
 
 const MONITOR_DEFAULTTONEAREST: u32 = 2;
 const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
@@ -94,8 +101,33 @@ extern "system" {
     ) -> i32;
     pub fn ShowWindow(hwnd: isize, n_cmd_show: i32) -> i32;
     pub fn SetForegroundWindow(hwnd: isize) -> i32;
+    pub fn AllowSetForegroundWindow(dw_process_id: u32) -> i32;
+    pub fn GetWindowThreadProcessId(hwnd: isize, lpdw_process_id: *mut u32) -> u32;
     pub fn FindWindowW(lp_class_name: *const u16, lp_window_name: *const u16) -> isize;
     pub fn PostMessageW(hwnd: isize, msg: u32, wparam: usize, lparam: isize) -> i32;
+    pub fn SendMessageTimeoutW(
+        hwnd: isize,
+        msg: u32,
+        wparam: usize,
+        lparam: isize,
+        fu_flags: u32,
+        u_timeout: u32,
+        lpdw_result: *mut usize,
+    ) -> isize;
+}
+
+#[repr(C)]
+struct PROCESSENTRY32W {
+    dw_size: u32,
+    cnt_usage: u32,
+    th32_process_id: u32,
+    th32_default_heap_id: usize,
+    th32_module_id: u32,
+    cnt_threads: u32,
+    th32_parent_process_id: u32,
+    pc_pri_class_base: i32,
+    dw_flags: u32,
+    sz_exe_file: [u16; 260],
 }
 
 #[link(name = "kernel32")]
@@ -106,6 +138,14 @@ extern "system" {
         b_initial_owner: i32,
         lp_name: *const u16,
     ) -> isize;
+    fn CloseHandle(h_object: isize) -> i32;
+    fn GetCurrentProcessId() -> u32;
+    fn CreateToolhelp32Snapshot(dw_flags: u32, th32_process_id: u32) -> isize;
+    fn Process32FirstW(h_snapshot: isize, lppe: *mut PROCESSENTRY32W) -> i32;
+    fn Process32NextW(h_snapshot: isize, lppe: *mut PROCESSENTRY32W) -> i32;
+    fn OpenProcess(dw_desired_access: u32, b_inherit_handle: i32, dw_process_id: u32) -> isize;
+    fn TerminateProcess(h_process: isize, u_exit_code: u32) -> i32;
+    fn WaitForSingleObject(h_handle: isize, dw_milliseconds: u32) -> u32;
     fn GetLastError() -> u32;
     fn GetModuleHandleW(lp_module_name: *const u16) -> isize;
     fn GetProcAddress(hmodule: isize, lp_proc_name: *const u8) -> *const c_void;
@@ -171,26 +211,136 @@ pub fn default_lang_is_ru() -> bool {
     (lang_id & 0x03FF) == 0x0019
 }
 
-pub fn ensure_single_instance() -> Option<isize> {
+pub struct SingleInstanceGuard(isize);
+
+impl Drop for SingleInstanceGuard {
+    fn drop(&mut self) {
+        if self.0 != 0 {
+            unsafe {
+                CloseHandle(self.0);
+            }
+        }
+    }
+}
+
+pub fn ensure_single_instance() -> Option<SingleInstanceGuard> {
     let name = to_utf16z("Local\\PulseHUD_SingleInstance_v1");
     let handle = unsafe { CreateMutexW(ptr::null(), 1, name.as_ptr()) };
     let err = unsafe { GetLastError() };
     if handle != 0 && err == ERROR_ALREADY_EXISTS {
+        unsafe {
+            CloseHandle(handle);
+        }
         None
+    } else if handle != 0 {
+        Some(SingleInstanceGuard(handle))
     } else {
-        Some(handle)
+        Some(SingleInstanceGuard(0))
     }
 }
 
-pub fn wake_existing_instance() {
-    let title = to_utf16z("PulseHUD");
-    let hwnd = unsafe { FindWindowW(ptr::null(), title.as_ptr()) };
-    if hwnd != 0 {
-        unsafe {
-            ShowWindow(hwnd, SW_RESTORE);
-            SetForegroundWindow(hwnd);
-            PostMessageW(hwnd, WM_USER_WAKE, 0, 0);
+/// Pings the running PulseHUD instance via its dedicated tray window and waits for UI acknowledgment.
+/// Returns `true` only if the main UI thread actively processed the wake request.
+pub fn wake_existing_instance() -> bool {
+    let tray_class = to_utf16z("PulseHUD_TrayClass");
+    let tray_title = to_utf16z("PulseHUD_Tray");
+    let tray_hwnd = unsafe { FindWindowW(tray_class.as_ptr(), tray_title.as_ptr()) };
+    if tray_hwnd == 0 {
+        return false;
+    }
+
+    let mut pid: u32 = 0;
+    unsafe {
+        GetWindowThreadProcessId(tray_hwnd, &mut pid);
+        if pid != 0 {
+            AllowSetForegroundWindow(pid);
         }
+    }
+
+    let mut result: usize = 0;
+    let ok = unsafe {
+        SendMessageTimeoutW(
+            tray_hwnd,
+            WM_USER_WAKE,
+            0,
+            0,
+            SMTO_BLOCK | SMTO_ABORTIFHUNG,
+            2500,
+            &mut result,
+        )
+    };
+    ok != 0 && result == WAKE_ACK_MAGIC
+}
+
+/// Terminates any stale/hung processes with the same executable filename so relaunch succeeds cleanly.
+pub fn terminate_stale_instances() -> usize {
+    let target_name = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()))
+        .unwrap_or_else(|| "pulse-hud.exe".to_string());
+    let self_pid = unsafe { GetCurrentProcessId() };
+
+    let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snap == -1 || snap == 0 {
+        return 0;
+    }
+
+    let mut entry: PROCESSENTRY32W = unsafe { mem::zeroed() };
+    entry.dw_size = mem::size_of::<PROCESSENTRY32W>() as u32;
+    let mut killed = 0usize;
+
+    let mut has_item = unsafe { Process32FirstW(snap, &mut entry) } != 0;
+    while has_item {
+        let len = entry
+            .sz_exe_file
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(entry.sz_exe_file.len());
+        let proc_name = String::from_utf16_lossy(&entry.sz_exe_file[..len]).to_ascii_lowercase();
+        if entry.th32_process_id != self_pid && proc_name == target_name {
+            let h = unsafe { OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, 0, entry.th32_process_id) };
+            if h != 0 {
+                unsafe {
+                    TerminateProcess(h, 1);
+                    WaitForSingleObject(h, 3000);
+                    CloseHandle(h);
+                }
+                killed += 1;
+            }
+        }
+        has_item = unsafe { Process32NextW(snap, &mut entry) } != 0;
+    }
+
+    unsafe {
+        CloseHandle(snap);
+    }
+    killed
+}
+
+pub fn bring_window_to_front(hwnd: isize, keep_topmost: bool, preserve_maximized: bool) {
+    unsafe {
+        ShowWindow(hwnd, if preserve_maximized { SW_SHOW } else { SW_RESTORE });
+        SetWindowPos(
+            hwnd,
+            HWND_TOPMOST,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
+        );
+        if !keep_topmost {
+            SetWindowPos(
+                hwnd,
+                HWND_NOTOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
+            );
+        }
+        SetForegroundWindow(hwnd);
     }
 }
 

@@ -10,6 +10,7 @@ import {
   Github,
   HeartHandshake,
   Info,
+  Lightbulb,
   MessageSquare,
   Monitor,
   RefreshCw,
@@ -30,7 +31,7 @@ interface SettingsDialogProps {
   onSaveConfig: (patch: Record<string, unknown>) => Promise<AppConfigDto>;
 }
 
-type TabId = 'general' | 'github' | 'threads' | 'yoomoney' | 'updates' | 'about';
+type TabId = 'general' | 'github' | 'threads' | 'yoomoney' | 'votby' | 'updates' | 'about';
 
 function ToggleRow({
   label,
@@ -103,6 +104,9 @@ export function SettingsDialog({
   const [ymInterval, setYmInterval] = useState(3);
   const [ymNotify, setYmNotify] = useState(true);
 
+  const [votbyProfile, setVotbyProfile] = useState('');
+  const [votbyInterval, setVotbyInterval] = useState(15);
+
   // YooMoney OAuth token wizard state (kept strictly local in UI until exchanged)
   const [ymClientId, setYmClientId] = useState('');
   const [ymClientSecret, setYmClientSecret] = useState('');
@@ -149,6 +153,9 @@ export function SettingsDialog({
     setYmFundraiseUrl(config.yoomoney_fundraise_url);
     setYmInterval(config.yoomoney_interval_mins);
     setYmNotify(config.yoomoney_notify_tray);
+
+    setVotbyProfile(config.votby_profile || '');
+    setVotbyInterval(config.votby_interval_mins || 15);
   }, [config, open]);
 
   const handleSave = async () => {
@@ -174,6 +181,8 @@ export function SettingsDialog({
         yoomoney_fundraise_url: ymFundraiseUrl.trim(),
         yoomoney_interval_mins: Math.max(1, Number(ymInterval) || 3),
         yoomoney_notify_tray: ymNotify,
+        votby_profile: votbyProfile.trim(),
+        votby_interval_mins: Math.max(1, Number(votbyInterval) || 15),
       };
       if (ghToken.trim()) patch.github_token = ghToken.trim();
       if (threadsToken.trim()) patch.threads_token = threadsToken.trim();
@@ -270,6 +279,7 @@ export function SettingsDialog({
     { id: 'github', label: t.settings.tabs.github, icon: <Github className="w-4 h-4" /> },
     { id: 'threads', label: t.settings.tabs.threads, icon: <MessageSquare className="w-4 h-4" /> },
     { id: 'yoomoney', label: t.settings.tabs.yoomoney, icon: <HeartHandshake className="w-4 h-4" /> },
+    { id: 'votby', label: t.settings.tabs.votby, icon: <Lightbulb className="w-4 h-4" /> },
     { id: 'updates', label: t.settings.tabs.updates, icon: <RefreshCw className="w-4 h-4" /> },
     { id: 'about', label: t.settings.tabs.about, icon: <Info className="w-4 h-4" /> },
   ];
@@ -755,12 +765,45 @@ export function SettingsDialog({
                 </div>
               )}
 
+              {tab === 'votby' && (
+                <div className="flex flex-col gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-[#D6DFEC] mb-1.5">
+                      {t.settings.votbyProfileLabel}
+                    </label>
+                    <input
+                      value={votbyProfile}
+                      onChange={(e) => setVotbyProfile(e.target.value)}
+                      placeholder="https://votby.ru/profile/5db06bb1-119d-43f1-975e-6e6978129ee2"
+                      className={inputCls}
+                    />
+                    <p className="text-[11px] text-[#96A6BD] mt-1.5 leading-relaxed">
+                      {t.settings.votbyProfileHint}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-[#D6DFEC] mb-1">
+                      {t.settings.votbyIntervalLabel}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={1440}
+                      value={votbyInterval}
+                      onChange={(e) => setVotbyInterval(Number(e.target.value))}
+                      className={`${inputCls} w-28`}
+                    />
+                  </div>
+                </div>
+              )}
+
               {tab === 'updates' && (
                 <div className="flex flex-col gap-4">
                   <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 flex items-center justify-between">
                     <div>
                       <div className="text-xs text-[#96A6BD]">{t.settings.currentVersion}</div>
-                      <div className="ph-tabular text-xl font-bold text-white mt-0.5">v{appVersion || '1.0.2'}</div>
+                      <div className="ph-tabular text-xl font-bold text-white mt-0.5">v{appVersion || '1.1.0'}</div>
                     </div>
                     <button
                       type="button"
@@ -794,7 +837,7 @@ export function SettingsDialog({
               {tab === 'about' && (
                 <div className="flex flex-col gap-4 text-xs text-[#D6DFEC] leading-relaxed">
                   <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-                    <div className="text-base font-bold text-white">PulseHUD v{appVersion || '1.0.2'}</div>
+                    <div className="text-base font-bold text-white">PulseHUD v{appVersion || '1.1.0'}</div>
                     <p className="mt-2">{t.settings.aboutDesc}</p>
                   </div>
 

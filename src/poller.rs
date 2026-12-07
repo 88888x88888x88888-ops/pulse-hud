@@ -1,12 +1,13 @@
 use crate::config::{save_config, AppConfig};
 use crate::github::{fetch_github_snapshot, resolve_github_token};
 use crate::store::{
-    merge_github_snapshot, merge_threads_snapshot, merge_yoomoney_snapshot, save_history,
-    SnapshotHistory,
+    merge_github_snapshot, merge_threads_snapshot, merge_votby_snapshot, merge_yoomoney_snapshot,
+    save_history, SnapshotHistory,
 };
 use crate::threads::fetch_threads_api;
 use crate::tray::show_tray_balloon;
 use crate::updater::{check_latest_release, has_wired_ethernet, should_run_weekly_check, unix_now_secs};
+use crate::votby::fetch_votby_snapshot;
 use crate::yoomoney::fetch_yoomoney;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
@@ -19,6 +20,7 @@ pub enum RefreshTarget {
     GitHub,
     Threads,
     YooMoney,
+    Votby,
 }
 
 pub fn spawn_poller(
@@ -33,6 +35,7 @@ pub fn spawn_poller(
         let mut last_gh = Instant::now() - Duration::from_secs(3600);
         let mut last_th = Instant::now() - Duration::from_secs(3600);
         let mut last_ym = Instant::now() - Duration::from_secs(3600);
+        let mut last_vb = Instant::now() - Duration::from_secs(3600);
         let mut last_upd_probe = Instant::now() - Duration::from_secs(21_600);
         let mut first_tick = true;
 
@@ -56,6 +59,8 @@ pub fn spawn_poller(
                 || last_th.elapsed() >= Duration::from_secs(cfg.threads_interval_mins.max(1) * 60);
             let do_ym = matches!(manual, Some(RefreshTarget::All | RefreshTarget::YooMoney))
                 || last_ym.elapsed() >= Duration::from_secs(cfg.yoomoney_interval_mins.max(1) * 60);
+            let do_vb = matches!(manual, Some(RefreshTarget::All | RefreshTarget::Votby))
+                || last_vb.elapsed() >= Duration::from_secs(cfg.votby_interval_mins.max(1) * 60);
 
             let mut changed = false;
 
@@ -106,6 +111,15 @@ pub fn spawn_poller(
                         note
                     };
                     show_tray_balloon(&title, &body);
+                }
+            }
+
+            if do_vb {
+                last_vb = Instant::now();
+                let (ideas, summary, status) = fetch_votby_snapshot(&cfg);
+                if let Ok(mut h) = hist_lock.write() {
+                    merge_votby_snapshot(&mut h, ideas, summary, status);
+                    changed = true;
                 }
             }
 

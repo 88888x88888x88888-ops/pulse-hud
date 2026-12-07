@@ -1,13 +1,15 @@
 #![allow(non_snake_case, non_camel_case_types)]
 
-use crate::win32::{list_monitors, to_utf16z};
+use crate::win32::{list_monitors, to_utf16z, PostMessageW, WAKE_ACK_MAGIC, WM_USER_WAKE};
 use std::mem;
 use std::ptr;
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 use tao::event_loop::EventLoopProxy;
 
 #[derive(Debug, Clone)]
 pub enum AppEvent {
+    ShowWindow(u64),
     ToggleShowHide,
     HideWindow,
     MoveToMonitor(usize),
@@ -24,6 +26,41 @@ pub enum AppEvent {
 }
 
 static TRAY_HWND: AtomicIsize = AtomicIsize::new(0);
+static WAKE_SEQ: AtomicU64 = AtomicU64::new(0);
+static WAKE_ACK: AtomicU64 = AtomicU64::new(0);
+
+pub fn ack_wake(token: u64) {
+    WAKE_ACK.fetch_max(token, Ordering::Release);
+}
+
+pub fn trigger_ui_wake(proxy: &EventLoopProxy<AppEvent>, timeout_ms: u64) -> bool {
+    let token = WAKE_SEQ.fetch_add(1, Ordering::AcqRel) + 1;
+    if proxy.send_event(AppEvent::ShowWindow(token)).is_err() {
+        return false;
+    }
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    while Instant::now() < deadline {
+        if WAKE_ACK.load(Ordering::Acquire) >= token {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    false
+}
+
+pub fn shutdown_tray() {
+    let hwnd = TRAY_HWND.swap(0, Ordering::AcqRel);
+    if hwnd != 0 {
+        let mut nid: NOTIFYICONDATAW = unsafe { mem::zeroed() };
+        nid.cb_size = mem::size_of::<NOTIFYICONDATAW>() as u32;
+        nid.hwnd = hwnd;
+        nid.u_id = 1;
+        unsafe {
+            Shell_NotifyIconW(NIM_DELETE, &mut nid);
+            PostMessageW(hwnd, WM_DESTROY, 0, 0);
+        }
+    }
+}
 
 const WM_APP_TRAY: u32 = 0x8000 + 1;
 const WM_DESTROY: u32 = 0x0002;
@@ -354,6 +391,13 @@ extern "system" fn tray_wnd_proc(hwnd: isize, msg: u32, wparam: usize, lparam: i
         let ctx = unsafe { &*(ptr as *const TrayCtx) };
         if msg == ctx.taskbar_created_msg {
             add_tray_icon(hwnd, ctx.hicon);
+            return 0;
+        }
+        if msg == WM_USER_WAKE {
+            add_tray_icon(hwnd, ctx.hicon);
+            if trigger_ui_wake(&ctx.proxy, 1500) {
+                return WAKE_ACK_MAGIC as isize;
+            }
             return 0;
         }
         if msg == WM_APP_TRAY {

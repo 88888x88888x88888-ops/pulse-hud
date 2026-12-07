@@ -135,10 +135,51 @@ impl Default for SourceStatus {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct VotbyIdeaRecord {
+    pub id: String,
+    pub url: String,
+    pub title: String,
+    pub category: String,
+    pub platform: String,
+    pub stage: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub views: u64,
+    pub likes: u64,
+    pub bookmarks: u64,
+    pub comments: u64,
+    pub votes_total: u64,
+    pub ready_to_pay: u64,
+    pub ready_to_use: u64,
+    pub ready_to_participate: u64,
+    pub ready_to_invest: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct VotbySummary {
+    pub user_id: String,
+    pub user_name: String,
+    pub followers_count: u64,
+    pub total_user_ideas: u64,
+    pub published_count: u64,
+    pub total_views: u64,
+    pub total_likes: u64,
+    pub total_bookmarks: u64,
+    pub total_comments: u64,
+    pub total_votes: u64,
+    pub ready_to_pay: u64,
+    pub ready_to_use: u64,
+    pub ready_to_participate: u64,
+    pub ready_to_invest: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SourcesMap {
     pub github: SourceStatus,
     pub threads: SourceStatus,
     pub yoomoney: SourceStatus,
+    #[serde(default)]
+    pub votby: SourceStatus,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -153,6 +194,10 @@ pub struct SnapshotHistory {
     pub donations: HashMap<String, DonationRecord>,
     pub fundraise: FundraiseProgress,
     pub sources: SourcesMap,
+    #[serde(default)]
+    pub votby_ideas: Vec<VotbyIdeaRecord>,
+    #[serde(default)]
+    pub votby_summary: VotbySummary,
     #[serde(default)]
     pub available_update: Option<UpdateCheckResult>,
 }
@@ -242,6 +287,8 @@ pub struct DashboardDto {
     pub best_hours: Vec<BestHourDto>,
     pub donations: Vec<DonationRecord>,
     pub fundraise: FundraiseProgress,
+    pub votby_ideas: Vec<VotbyIdeaRecord>,
+    pub votby_summary: VotbySummary,
     pub sources: SourcesMap,
     pub available_update: Option<UpdateCheckResult>,
 }
@@ -394,6 +441,21 @@ pub fn merge_yoomoney_snapshot(
     hist.sources.yoomoney = status;
     hist.revision = hist.revision.saturating_add(1);
     newly_arrived
+}
+
+pub fn merge_votby_snapshot(
+    hist: &mut SnapshotHistory,
+    ideas: Vec<VotbyIdeaRecord>,
+    summary: VotbySummary,
+    status: SourceStatus,
+) {
+    // Preserve cached votby metrics if transient network/API errors occur
+    if status.state != "error" {
+        hist.votby_ideas = ideas;
+        hist.votby_summary = summary;
+    }
+    hist.sources.votby = status;
+    hist.revision = hist.revision.saturating_add(1);
 }
 
 fn median_u64(vals: &[u64]) -> u64 {
@@ -816,6 +878,8 @@ pub fn build_dashboard(
         best_hours,
         donations,
         fundraise: hist.fundraise.clone(),
+        votby_ideas: hist.votby_ideas.clone(),
+        votby_summary: hist.votby_summary.clone(),
         sources: hist.sources.clone(),
         available_update: hist.available_update.clone(),
     }
@@ -1065,10 +1129,48 @@ fn build_demo_dashboard(cfg: &AppConfig, period: &str, selected_repo: &str) -> D
             checked_at: Utc::now().to_rfc3339(),
             error: None,
         },
+        votby_ideas: vec![
+            VotbyIdeaRecord {
+                id: "demo-votby-1".to_string(),
+                url: "https://votby.ru/ideas/d64ad91e-1f2d-4b0f-bbdb-4262afad168a".to_string(),
+                title: "Multi-Monitor Tray Dimmer".to_string(),
+                category: if is_ru { "Разработка и IT-инструменты".into() } else { "Dev & IT Tools".into() },
+                platform: if is_ru { "Десктопное приложение".into() } else { "Desktop App".into() },
+                stage: if is_ru { "Действующий проект".into() } else { "Live Product".into() },
+                created_at: (today - Duration::days(9)).format("%Y-%m-%dT10:00:00Z").to_string(),
+                updated_at: Utc::now().to_rfc3339(),
+                views: 77,
+                likes: 6,
+                bookmarks: 2,
+                comments: 14,
+                votes_total: 8,
+                ready_to_pay: 1,
+                ready_to_use: 5,
+                ready_to_participate: 2,
+                ready_to_invest: 0,
+            },
+        ],
+        votby_summary: VotbySummary {
+            user_id: "5db06bb1-119d-43f1-975e-6e6978129ee2".to_string(),
+            user_name: "DiM".to_string(),
+            followers_count: 3,
+            total_user_ideas: 6,
+            published_count: 1,
+            total_views: 77,
+            total_likes: 6,
+            total_bookmarks: 2,
+            total_comments: 14,
+            total_votes: 8,
+            ready_to_pay: 1,
+            ready_to_use: 5,
+            ready_to_participate: 2,
+            ready_to_invest: 0,
+        },
         sources: SourcesMap {
             github: SourceStatus { state: "demo".into(), last_sync_at: Some(Utc::now().to_rfc3339()), message: "Demo".into() },
             threads: SourceStatus { state: "demo".into(), last_sync_at: Some(Utc::now().to_rfc3339()), message: "Demo".into() },
             yoomoney: SourceStatus { state: "demo".into(), last_sync_at: Some(Utc::now().to_rfc3339()), message: "Demo".into() },
+            votby: SourceStatus { state: "demo".into(), last_sync_at: Some(Utc::now().to_rfc3339()), message: "Demo".into() },
         },
         available_update: None,
     }
@@ -1178,5 +1280,36 @@ mod tests {
         assert_eq!(hist.repos.len(), 1);
         assert_eq!(hist.repos[0].stars, 5);
         assert_eq!(hist.sources.github.state, "error");
+    }
+
+    #[test]
+    fn preserves_cached_votby_ideas_on_error() {
+        let mut hist = SnapshotHistory::default();
+        hist.votby_ideas = vec![VotbyIdeaRecord {
+            id: "idea1".into(),
+            title: "Tray Dimmer".into(),
+            views: 77,
+            votes_total: 8,
+            ..Default::default()
+        }];
+        hist.votby_summary = VotbySummary {
+            published_count: 1,
+            total_views: 77,
+            total_votes: 8,
+            ..Default::default()
+        };
+        merge_votby_snapshot(
+            &mut hist,
+            Vec::new(),
+            VotbySummary::default(),
+            SourceStatus {
+                state: "error".into(),
+                last_sync_at: Some("2026-12-07T10:00:00Z".into()),
+                message: "votby.ru HTTP 503".into(),
+            },
+        );
+        assert_eq!(hist.votby_ideas.len(), 1);
+        assert_eq!(hist.votby_summary.total_views, 77);
+        assert_eq!(hist.sources.votby.state, "error");
     }
 }
