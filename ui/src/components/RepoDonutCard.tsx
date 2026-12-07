@@ -16,7 +16,7 @@ export function RepoDonutCard({ lang, repos, compact = false }: RepoDonutCardPro
   const { sorted, colorByRepo } = useMemo(() => {
     const map = buildRepoColorMap(repos);
     return {
-      sorted: map.orderedRepos.slice(0, 5),
+      sorted: map.orderedRepos,
       colorByRepo: map.colorByRepo,
     };
   }, [repos]);

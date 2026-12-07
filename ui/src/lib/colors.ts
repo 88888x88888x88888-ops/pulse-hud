@@ -7,6 +7,8 @@ export const PROJECT_COLORS = [
   '#38BDF8',
   '#34D399',
   '#FB7185',
+  '#FACC15',
+  '#60A5FA',
 ];
 
 export const THREADS_COLOR = '#F472B6';

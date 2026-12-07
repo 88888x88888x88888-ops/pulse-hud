@@ -100,7 +100,7 @@ export function Titlebar({
             {t.appName}
           </span>
           <span className="ph-tabular text-[11px] text-[#96A6BD] px-1.5 py-0.5 rounded bg-white/5 border border-white/10 whitespace-nowrap">
-            v{appVersion || '1.2.6'}
+            v{appVersion || '1.2.7'}
           </span>
           {availableUpdateVersion && (
             <button

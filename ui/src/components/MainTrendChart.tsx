@@ -33,6 +33,7 @@ const SHORT_REPO_NAMES: Record<string, string> = {
   'multi-monitor-tray-dimmer': 'Dimmer',
   'dnevnik-ii': 'Dnevnik',
   pinshot: 'PinShot',
+  'chto-pozhrat': 'Что пожрать',
   'apps-catalog': 'Catalog',
   'pulse-hud': 'PulseHUD',
 };
@@ -92,7 +93,7 @@ export function MainTrendChart({
       series.some((d) => (d.repo_downloads?.[r.name] ?? 0) > 0),
     );
     const base = withSeriesActivity.length > 0 ? withSeriesActivity : orderedRepos;
-    return base.slice(0, 5);
+    return base;
   }, [orderedRepos, series]);
 
   const activeFocusedRepo =

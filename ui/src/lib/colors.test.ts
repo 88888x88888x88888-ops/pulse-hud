@@ -36,10 +36,11 @@ describe('colors helpers', () => {
     expect(colorByRepo.zero).toBeUndefined();
   });
 
-  it('wraps palette colors when more than 6 projects have downloads', () => {
-    const repos = Array.from({ length: 7 }, (_, i) => makeRepo(`r${i}`, 100 - i));
+  it('wraps palette colors when more than 8 projects have downloads', () => {
+    const repos = Array.from({ length: 9 }, (_, i) => makeRepo(`r${i}`, 100 - i));
     const { colorByRepo } = buildRepoColorMap(repos);
-    expect(colorByRepo.r6).toBe(PROJECT_COLORS[0]);
+    expect(PROJECT_COLORS.length).toBe(8);
+    expect(colorByRepo.r8).toBe(PROJECT_COLORS[0]);
     expect(PROJECT_COLORS.includes(THREADS_COLOR)).toBe(false);
   });
 

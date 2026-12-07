@@ -2,7 +2,7 @@ use crate::config::AppConfig;
 use crate::updater::UpdateCheckResult;
 use chrono::{Duration, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 
@@ -515,10 +515,45 @@ pub fn build_dashboard(
     let start_date = today - Duration::days(days_window - 1);
     let prev_start = start_date - Duration::days(days_window);
 
+    let explicit_filter: Vec<String> = cfg
+        .github_repos_filter
+        .split(',')
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let allow_catalog = selected_repo.eq_ignore_ascii_case("apps-catalog")
+        || explicit_filter.iter().any(|f| f == "apps-catalog");
+
+    let mut non_catalog_repos: Vec<RepoSummary> = hist
+        .repos
+        .iter()
+        .filter(|r| allow_catalog || !r.name.eq_ignore_ascii_case("apps-catalog"))
+        .cloned()
+        .collect();
+
+    if explicit_filter.is_empty() {
+        let has_release_repos = non_catalog_repos
+            .iter()
+            .any(|r| !r.releases.is_empty() || r.total_downloads > 0);
+        if has_release_repos {
+            non_catalog_repos.retain(|r| {
+                !r.releases.is_empty() || r.total_downloads > 0 || r.name == selected_repo
+            });
+        }
+    }
+
+    non_catalog_repos.sort_by(|a, b| {
+        b.total_downloads
+            .cmp(&a.total_downloads)
+            .then_with(|| b.releases.len().cmp(&a.releases.len()))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    let app_repos = non_catalog_repos;
+
     let filtered_repos: Vec<RepoSummary> = if selected_repo == "all" {
-        hist.repos.clone()
+        app_repos.clone()
     } else {
-        hist.repos
+        app_repos
             .iter()
             .filter(|r| r.name == selected_repo)
             .cloned()
@@ -849,13 +884,12 @@ pub fn build_dashboard(
         },
     };
 
-    let repos_list: Vec<String> = hist
-        .repos
-        .iter()
-        .map(|r| r.name.clone())
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
+    let mut repos_list: Vec<String> = Vec::with_capacity(app_repos.len());
+    for r in &app_repos {
+        if !repos_list.contains(&r.name) {
+            repos_list.push(r.name.clone());
+        }
+    }
 
     DashboardDto {
         revision: hist.revision,
@@ -868,8 +902,7 @@ pub fn build_dashboard(
         kpis,
         series,
         median_downloads_or_views: median_u64(
-            &hist
-                .repos
+            &app_repos
                 .iter()
                 .map(|r| r.total_downloads)
                 .collect::<Vec<_>>(),
@@ -1371,5 +1404,97 @@ mod tests {
         assert_eq!(last.repo_downloads.get("dlna-plus-mini-server"), Some(&11));
         assert_eq!(last.repo_downloads.get("pinshot"), Some(&5));
         assert_eq!(last.repo_downloads.values().sum::<u64>(), last.github_downloads);
+    }
+
+    #[test]
+    fn build_dashboard_excludes_apps_catalog_and_empty_helper_repos() {
+        let mut hist = SnapshotHistory::default();
+        hist.repos = vec![
+            RepoSummary {
+                name: "apps-catalog".into(),
+                total_downloads: 0,
+                ..Default::default()
+            },
+            RepoSummary {
+                name: "diary-models".into(),
+                total_downloads: 0,
+                ..Default::default()
+            },
+            RepoSummary {
+                name: "chto-pozhrat".into(),
+                total_downloads: 3,
+                releases: vec![RepoRelease {
+                    tag: "v1.0.0".into(),
+                    total_downloads: 3,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            RepoSummary {
+                name: "dlna-plus-mini-server".into(),
+                total_downloads: 49,
+                releases: vec![RepoRelease {
+                    tag: "v1.1.3".into(),
+                    total_downloads: 49,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            RepoSummary {
+                name: "pulse-hud".into(),
+                total_downloads: 28,
+                releases: vec![RepoRelease {
+                    tag: "v1.2.6".into(),
+                    total_downloads: 28,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            RepoSummary {
+                name: "pinshot".into(),
+                total_downloads: 22,
+                releases: vec![RepoRelease {
+                    tag: "v1.1.6".into(),
+                    total_downloads: 22,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            RepoSummary {
+                name: "multi-monitor-tray-dimmer".into(),
+                total_downloads: 20,
+                releases: vec![RepoRelease {
+                    tag: "v1.2.5".into(),
+                    total_downloads: 20,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            RepoSummary {
+                name: "dnevnik-ii".into(),
+                total_downloads: 8,
+                releases: vec![RepoRelease {
+                    tag: "v1.0.0".into(),
+                    total_downloads: 8,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ];
+
+        let cfg = AppConfig::default();
+        let dto = build_dashboard(&hist, &cfg, "30d", "all");
+        assert_eq!(
+            dto.repos_list,
+            vec![
+                "dlna-plus-mini-server",
+                "pulse-hud",
+                "pinshot",
+                "multi-monitor-tray-dimmer",
+                "dnevnik-ii",
+                "chto-pozhrat",
+            ]
+        );
+        assert_eq!(dto.repos.len(), 6);
     }
 }

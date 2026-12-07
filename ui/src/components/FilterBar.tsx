@@ -39,7 +39,7 @@ export function FilterBar({
   onToggleLayoutEdit,
 }: FilterBarProps) {
   const t = COPY[lang];
-  const visibleRepos = reposList.slice(0, 5);
+  const visibleRepos = reposList;
 
   return (
     <div className="flex flex-col gap-3">
