@@ -4,6 +4,7 @@ use serde::Serialize;
 use std::ffi::c_void;
 use std::mem;
 use std::ptr;
+use std::sync::atomic::{AtomicIsize, Ordering};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MonitorInfoDto {
@@ -149,6 +150,46 @@ extern "system" {
     fn EmptyClipboard() -> i32;
     fn SetClipboardData(u_format: u32, h_mem: isize) -> isize;
     fn RegisterClipboardFormatW(lpsz_format: *const u16) -> u32;
+    fn GetDC(hwnd: isize) -> isize;
+    fn ReleaseDC(hwnd: isize, hdc: isize) -> i32;
+    fn IsWindowVisible(hwnd: isize) -> i32;
+}
+
+#[repr(C)]
+struct BITMAPINFO {
+    bmi_header: BITMAPINFOHEADER,
+    bmi_colors: [u32; 1],
+}
+
+const SRCCOPY: u32 = 0x00CC_0020;
+const DIB_RGB_COLORS: u32 = 0;
+const DWMWA_EXTENDED_FRAME_BOUNDS: u32 = 9;
+
+#[link(name = "gdi32")]
+extern "system" {
+    fn CreateCompatibleDC(hdc: isize) -> isize;
+    fn DeleteDC(hdc: isize) -> i32;
+    fn CreateDIBSection(
+        hdc: isize,
+        pbmi: *const BITMAPINFO,
+        usage: u32,
+        ppv_bits: *mut *mut c_void,
+        h_section: isize,
+        offset: u32,
+    ) -> isize;
+    fn SelectObject(hdc: isize, h: isize) -> isize;
+    fn BitBlt(
+        hdc: isize,
+        x: i32,
+        y: i32,
+        cx: i32,
+        cy: i32,
+        hdc_src: isize,
+        x1: i32,
+        y1: i32,
+        rop: u32,
+    ) -> i32;
+    fn DeleteObject(ho: isize) -> i32;
 }
 
 #[repr(C)]
@@ -197,6 +238,12 @@ extern "system" {
         hwnd: isize,
         dw_attribute: u32,
         pv_attribute: *const c_void,
+        cb_attribute: u32,
+    ) -> i32;
+    fn DwmGetWindowAttribute(
+        hwnd: isize,
+        dw_attribute: u32,
+        pv_attribute: *mut c_void,
         cb_attribute: u32,
     ) -> i32;
 }
@@ -759,9 +806,141 @@ pub fn copy_png_to_clipboard(png_bytes: &[u8]) -> Result<(), String> {
     }
 }
 
+static MAIN_HWND: AtomicIsize = AtomicIsize::new(0);
+
+pub fn set_main_hwnd(hwnd: isize) {
+    MAIN_HWND.store(hwnd, Ordering::Release);
+}
+
+pub fn get_main_hwnd() -> isize {
+    MAIN_HWND.load(Ordering::Acquire)
+}
+
+pub fn bgra_to_opaque_rgba(bgra: &[u8]) -> Vec<u8> {
+    let mut rgba = Vec::with_capacity(bgra.len());
+    for chunk in bgra.chunks_exact(4) {
+        rgba.push(chunk[2]); // R
+        rgba.push(chunk[1]); // G
+        rgba.push(chunk[0]); // B
+        rgba.push(255);      // A opaque
+    }
+    rgba
+}
+
+pub fn encode_rgba_to_png(width: u32, height: u32, rgba: Vec<u8>) -> Result<Vec<u8>, String> {
+    let img = image::RgbaImage::from_raw(width, height, rgba)
+        .ok_or_else(|| "Invalid RGBA buffer dimensions".to_string())?;
+    let mut out = Vec::new();
+    let mut cursor = std::io::Cursor::new(&mut out);
+    image::DynamicImage::ImageRgba8(img)
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .map_err(|e| format!("PNG encode failed: {e}"))?;
+    Ok(out)
+}
+
+pub fn capture_window_png(hwnd: isize) -> Result<Vec<u8>, String> {
+    if hwnd == 0 {
+        return Err("Main window handle not initialized".to_string());
+    }
+    unsafe {
+        if IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 {
+            return Err("Main window is hidden or minimized".to_string());
+        }
+
+        let mut rect = RECT::default();
+        let dwm_ok = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut rect as *mut _ as *mut c_void,
+            mem::size_of::<RECT>() as u32,
+        ) == 0;
+        if !dwm_ok && GetWindowRect(hwnd, &mut rect) == 0 {
+            return Err("Failed to query window bounds".to_string());
+        }
+
+        let width = rect.right - rect.left;
+        let height = rect.bottom - rect.top;
+        if width <= 0 || height <= 0 {
+            return Err("Window has empty dimensions".to_string());
+        }
+
+        let hdc_screen = GetDC(0);
+        if hdc_screen == 0 {
+            return Err("GetDC(0) failed".to_string());
+        }
+        let hdc_mem = CreateCompatibleDC(hdc_screen);
+        if hdc_mem == 0 {
+            ReleaseDC(0, hdc_screen);
+            return Err("CreateCompatibleDC failed".to_string());
+        }
+
+        let bmi = BITMAPINFO {
+            bmi_header: BITMAPINFOHEADER {
+                bi_size: mem::size_of::<BITMAPINFOHEADER>() as u32,
+                bi_width: width,
+                bi_height: -height, // top-down DIB
+                bi_planes: 1,
+                bi_bit_count: 32,
+                bi_compression: BI_RGB,
+                bi_size_image: 0,
+                bi_x_pels_per_meter: 0,
+                bi_y_pels_per_meter: 0,
+                bi_clr_used: 0,
+                bi_clr_important: 0,
+            },
+            bmi_colors: [0],
+        };
+
+        let mut bits_ptr: *mut c_void = ptr::null_mut();
+        let hbm = CreateDIBSection(hdc_mem, &bmi, DIB_RGB_COLORS, &mut bits_ptr, 0, 0);
+        if hbm == 0 || bits_ptr.is_null() {
+            if hbm != 0 {
+                DeleteObject(hbm);
+            }
+            DeleteDC(hdc_mem);
+            ReleaseDC(0, hdc_screen);
+            return Err("CreateDIBSection failed".to_string());
+        }
+
+        let old_obj = SelectObject(hdc_mem, hbm);
+        let blt_ok = BitBlt(
+            hdc_mem,
+            0,
+            0,
+            width,
+            height,
+            hdc_screen,
+            rect.left,
+            rect.top,
+            SRCCOPY,
+        ) != 0;
+
+        let total_bytes = (width as usize) * (height as usize) * 4;
+        let bgra = if blt_ok {
+            std::slice::from_raw_parts(bits_ptr as *const u8, total_bytes).to_vec()
+        } else {
+            Vec::new()
+        };
+
+        SelectObject(hdc_mem, old_obj);
+        DeleteObject(hbm);
+        DeleteDC(hdc_mem);
+        ReleaseDC(0, hdc_screen);
+
+        if !blt_ok {
+            return Err("BitBlt screen capture failed".to_string());
+        }
+
+        let rgba = bgra_to_opaque_rgba(&bgra);
+        encode_rgba_to_png(width as u32, height as u32, rgba)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{build_cf_dib_from_rgba, current_desktop_name};
+    use super::{
+        bgra_to_opaque_rgba, build_cf_dib_from_rgba, current_desktop_name, encode_rgba_to_png,
+    };
 
     #[test]
     fn current_desktop_name_is_non_empty_lowercase() {
@@ -783,5 +962,22 @@ mod tests {
         assert_eq!(&dib[40..44], &[255, 0, 0, 255]);
         // Second DIB row must be top row (red RGBA -> BGRA = [0,0,255,255])
         assert_eq!(&dib[44..48], &[0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn bgra_to_opaque_rgba_and_png_roundtrip() {
+        // BGRA pixel with alpha=0 (typical screen BitBlt artifact)
+        let bgra = [0x11u8, 0x22, 0x33, 0x00, 0xAA, 0xBB, 0xCC, 0x80];
+        let rgba = bgra_to_opaque_rgba(&bgra);
+        assert_eq!(rgba, vec![0x33, 0x22, 0x11, 255, 0xCC, 0xBB, 0xAA, 255]);
+
+        let png = encode_rgba_to_png(2, 1, rgba).unwrap();
+        assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+        let decoded = image::load_from_memory_with_format(&png, image::ImageFormat::Png)
+            .unwrap()
+            .to_rgba8();
+        assert_eq!(decoded.dimensions(), (2, 1));
+        assert_eq!(decoded.get_pixel(0, 0).0, [0x33, 0x22, 0x11, 255]);
+        assert_eq!(decoded.get_pixel(1, 0).0, [0xCC, 0xBB, 0xAA, 255]);
     }
 }

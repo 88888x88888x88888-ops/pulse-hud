@@ -29,6 +29,35 @@ import { isEmbeddedWebView, postWindowAction } from './lib/utils';
 import type { Lang, Period, ViewMode } from './types';
 
 const LAYOUTS_STORAGE_KEY = 'pulsehud_layouts_v1';
+const PREFS_STORAGE_KEY = 'pulsehud_prefs_v1';
+
+const VALID_PERIODS: Period[] = ['7d', '30d', '90d', '1y', 'all'];
+
+interface LocalUiPrefs {
+  viewMode?: ViewMode;
+  period?: Period;
+  selectedRepo?: string;
+}
+
+function readLocalPrefs(): LocalUiPrefs {
+  try {
+    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as LocalUiPrefs;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalPrefs(patch: Partial<LocalUiPrefs>) {
+  try {
+    const next = { ...readLocalPrefs(), ...patch };
+    localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function readLocalLayouts(): SavedLayouts {
   try {
@@ -42,11 +71,21 @@ export function App() {
   const initialQuery = useMemo(() => new URLSearchParams(window.location.search), []);
   const qView = initialQuery.get('view');
   const qLang = initialQuery.get('lang');
+  const initialPrefs = useMemo(() => readLocalPrefs(), []);
 
-  const [period, setPeriod] = useState<Period>('30d');
-  const [selectedRepo, setSelectedRepo] = useState<string>('all');
-  const [viewMode, setViewMode] = useState<ViewMode>(qView === 'hud' ? 'hud' : 'analytics');
+  const [period, setPeriod] = useState<Period>(
+    initialPrefs.period && VALID_PERIODS.includes(initialPrefs.period) ? initialPrefs.period : '30d',
+  );
+  const [selectedRepo, setSelectedRepo] = useState<string>(initialPrefs.selectedRepo || 'all');
+  const [viewMode, setViewMode] = useState<ViewMode>(
+    qView === 'hud' || qView === 'analytics'
+      ? qView
+      : initialPrefs.viewMode === 'hud'
+        ? 'hud'
+        : 'analytics',
+  );
   const [lang, setLang] = useState<Lang>(qLang === 'en' ? 'en' : 'ru');
+  const prefsHydratedRef = useRef(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
@@ -75,13 +114,25 @@ export function App() {
 
   // Sync defaults once config loads (respecting optional URL overrides for kiosk/multi-screen links)
   useEffect(() => {
-    if (!config) return;
+    if (!config || prefsHydratedRef.current) return;
+    prefsHydratedRef.current = true;
     if (qLang !== 'ru' && qLang !== 'en') setLang(config.lang);
-    if (qView !== 'analytics' && qView !== 'hud') setViewMode(config.default_view);
+    if (qView !== 'analytics' && qView !== 'hud') {
+      setViewMode(config.default_view);
+      writeLocalPrefs({ viewMode: config.default_view });
+    }
+    if (config.default_period && VALID_PERIODS.includes(config.default_period)) {
+      setPeriod(config.default_period);
+      writeLocalPrefs({ period: config.default_period });
+    }
+    if (config.default_repo) {
+      setSelectedRepo(config.default_repo);
+      writeLocalPrefs({ selectedRepo: config.default_repo });
+    }
     setActiveMonitor(config.default_monitor);
     setFullscreen(config.fullscreen_on_start);
     setAlwaysOnTop(config.always_on_top);
-  }, [config?.lang, config?.default_view, config?.default_monitor, qLang, qView]);
+  }, [config, qLang, qView]);
 
   // Hydrate saved modular grid layouts from config.json when present
   useEffect(() => {
@@ -215,6 +266,24 @@ export function App() {
     void saveConfig({ lang: next });
   };
 
+  const handleChangeView = (next: ViewMode) => {
+    setViewMode(next);
+    writeLocalPrefs({ viewMode: next });
+    void saveConfig({ default_view: next });
+  };
+
+  const handleChangePeriod = (next: Period) => {
+    setPeriod(next);
+    writeLocalPrefs({ period: next });
+    void saveConfig({ default_period: next });
+  };
+
+  const handleChangeRepo = (next: string) => {
+    setSelectedRepo(next);
+    writeLocalPrefs({ selectedRepo: next });
+    void saveConfig({ default_repo: next });
+  };
+
   const handleSelectMonitor = (id: number) => {
     setActiveMonitor(id);
     void postWindowAction('move_monitor', { monitor_id: id });
@@ -243,18 +312,20 @@ export function App() {
       pixelRatio: 2,
       backgroundColor: '#09101d',
     });
-    if (!chartUrl) return;
     const filename = `pulsehud-${period}-${new Date().toISOString().slice(0, 10)}.png`;
     if (exportResetTimerRef.current !== null) {
       window.clearTimeout(exportResetTimerRef.current);
       exportResetTimerRef.current = null;
     }
-    setExportStatus('saving');
     try {
       const resp = await fetch('/api/export/png', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data_url: chartUrl, filename }),
+        body: JSON.stringify({
+          mode: 'window',
+          filename,
+          data_url: chartUrl,
+        }),
       });
       if (!resp.ok) {
         throw new Error(`HTTP ${resp.status}`);
@@ -264,10 +335,12 @@ export function App() {
         setExportStatus('idle');
       }, 2600);
     } catch {
-      const a = document.createElement('a');
-      a.href = chartUrl;
-      a.download = filename;
-      a.click();
+      if (chartUrl) {
+        const a = document.createElement('a');
+        a.href = chartUrl;
+        a.download = filename;
+        a.click();
+      }
       setExportStatus('idle');
     }
   };
@@ -329,9 +402,9 @@ export function App() {
               githubUsername={config?.github_username || ''}
               layoutEditing={layoutEditing}
               exportStatus={exportStatus}
-              onChangePeriod={setPeriod}
-              onChangeRepo={setSelectedRepo}
-              onChangeView={setViewMode}
+              onChangePeriod={handleChangePeriod}
+              onChangeRepo={handleChangeRepo}
+              onChangeView={handleChangeView}
               onExportPng={() => void handleExportPng()}
               onToggleLayoutEdit={() => setLayoutEditing((v) => !v)}
             />

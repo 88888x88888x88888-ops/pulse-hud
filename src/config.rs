@@ -9,6 +9,10 @@ pub struct AppConfig {
     pub lang: String,
     pub default_monitor: usize,
     pub default_view: String,
+    #[serde(default = "default_period_val")]
+    pub default_period: String,
+    #[serde(default = "default_repo_val")]
+    pub default_repo: String,
     pub fullscreen_on_start: bool,
     pub always_on_top: bool,
     pub lan_access: bool,
@@ -45,6 +49,8 @@ pub struct AppConfigDto {
     pub autostart: bool,
     pub default_monitor: usize,
     pub default_view: String,
+    pub default_period: String,
+    pub default_repo: String,
     pub fullscreen_on_start: bool,
     pub always_on_top: bool,
     pub lan_access: bool,
@@ -71,6 +77,14 @@ pub struct AppConfigDto {
     pub last_update_check_ts: u64,
 }
 
+fn default_period_val() -> String {
+    "30d".to_string()
+}
+
+fn default_repo_val() -> String {
+    "all".to_string()
+}
+
 fn generate_extension_token() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
     let nanos = SystemTime::now()
@@ -90,6 +104,8 @@ impl Default for AppConfig {
             },
             default_monitor: 0,
             default_view: "analytics".to_string(),
+            default_period: default_period_val(),
+            default_repo: default_repo_val(),
             fullscreen_on_start: false,
             always_on_top: false,
             lan_access: true,
@@ -128,6 +144,8 @@ impl AppConfig {
             autostart: win32::is_autostart_enabled(),
             default_monitor: self.default_monitor,
             default_view: self.default_view.clone(),
+            default_period: self.default_period.clone(),
+            default_repo: self.default_repo.clone(),
             fullscreen_on_start: self.fullscreen_on_start,
             always_on_top: self.always_on_top,
             lan_access: self.lan_access,
@@ -268,6 +286,25 @@ mod tests {
         let loaded = load_config(&path);
         assert_eq!(loaded.github_username, "88888");
         assert_eq!(loaded.extension_token, "ph_abc");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_config_defaults_and_roundtrips_period_repo() {
+        let dir = std::env::temp_dir().join(format!("pulsehud_cfg_prefs_test_{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let path = dir.join("config.json");
+        fs::write(&path, "{\"github_username\":\"88888\",\"extension_token\":\"ph_xyz\"}").unwrap();
+        let mut loaded = load_config(&path);
+        assert_eq!(loaded.default_period, "30d");
+        assert_eq!(loaded.default_repo, "all");
+
+        loaded.default_period = "7d".to_string();
+        loaded.default_repo = "pulse-hud".to_string();
+        save_config(&path, &loaded).unwrap();
+        let reloaded = load_config(&path);
+        assert_eq!(reloaded.default_period, "7d");
+        assert_eq!(reloaded.default_repo, "pulse-hud");
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -151,6 +151,7 @@ fn main() {
         .expect("Failed to create PulseHUD window");
 
     let hwnd = window.hwnd() as isize;
+    win32::set_main_hwnd(hwnd);
     win32::apply_frosted_acrylic(hwnd, !start_fullscreen);
 
     let wv_data_dir = {

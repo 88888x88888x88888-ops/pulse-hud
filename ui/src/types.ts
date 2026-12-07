@@ -211,6 +211,8 @@ export interface AppConfigDto {
   autostart: boolean;
   default_monitor: number;
   default_view: ViewMode;
+  default_period?: Period;
+  default_repo?: string;
   fullscreen_on_start: boolean;
   always_on_top: boolean;
   lan_access: boolean;

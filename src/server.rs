@@ -34,6 +34,8 @@ struct ConfigPatch {
     autostart: Option<bool>,
     default_monitor: Option<usize>,
     default_view: Option<String>,
+    default_period: Option<String>,
+    default_repo: Option<String>,
     fullscreen_on_start: Option<bool>,
     always_on_top: Option<bool>,
     lan_access: Option<bool>,
@@ -76,8 +78,10 @@ struct YooMoneyOAuthExchangeBody {
 
 #[derive(Deserialize)]
 struct ExportPngBody {
-    data_url: String,
+    #[serde(default)]
+    data_url: Option<String>,
     filename: Option<String>,
+    mode: Option<String>,
 }
 
 const MAX_EXPORT_PNG_BYTES: usize = 25 * 1024 * 1024;
@@ -348,6 +352,17 @@ pub fn spawn_http_server(
                         if let Some(v) = patch.lang { cfg.lang = v; }
                         if let Some(v) = patch.default_monitor { cfg.default_monitor = v; }
                         if let Some(v) = patch.default_view { cfg.default_view = v; }
+                        if let Some(v) = patch.default_period {
+                            if matches!(v.as_str(), "7d" | "30d" | "90d" | "1y" | "all") {
+                                cfg.default_period = v;
+                            }
+                        }
+                        if let Some(v) = patch.default_repo {
+                            let clean = v.trim();
+                            if !clean.is_empty() {
+                                cfg.default_repo = clean.to_string();
+                            }
+                        }
                         if let Some(v) = patch.fullscreen_on_start { cfg.fullscreen_on_start = v; }
                         if let Some(v) = patch.always_on_top { cfg.always_on_top = v; }
                         if let Some(v) = patch.lan_access { cfg.lan_access = v; }
@@ -595,15 +610,51 @@ pub fn spawn_http_server(
                             continue;
                         }
                     };
-                    let png_bytes = match decode_png_data_url(&parsed.data_url) {
-                        Ok(b) => b,
-                        Err(e) => {
-                            let _ = req.respond(json_response(
-                                &serde_json::json!({"ok": false, "error": e}),
-                                400,
-                            ));
-                            continue;
+                    let want_window = parsed.mode.as_deref().unwrap_or("window") == "window";
+                    let mut scope = "window";
+                    let png_bytes = if want_window {
+                        match crate::win32::capture_window_png(crate::win32::get_main_hwnd()) {
+                            Ok(b) => b,
+                            Err(win_err) => {
+                                if let Some(ref du) = parsed.data_url {
+                                    scope = "chart";
+                                    match decode_png_data_url(du) {
+                                        Ok(b) => b,
+                                        Err(e) => {
+                                            let _ = req.respond(json_response(
+                                                &serde_json::json!({"ok": false, "error": format!("{win_err}; fallback: {e}")}),
+                                                400,
+                                            ));
+                                            continue;
+                                        }
+                                    }
+                                } else {
+                                    let _ = req.respond(json_response(
+                                        &serde_json::json!({"ok": false, "error": win_err}),
+                                        500,
+                                    ));
+                                    continue;
+                                }
+                            }
                         }
+                    } else if let Some(ref du) = parsed.data_url {
+                        scope = "chart";
+                        match decode_png_data_url(du) {
+                            Ok(b) => b,
+                            Err(e) => {
+                                let _ = req.respond(json_response(
+                                    &serde_json::json!({"ok": false, "error": e}),
+                                    400,
+                                ));
+                                continue;
+                            }
+                        }
+                    } else {
+                        let _ = req.respond(json_response(
+                            &serde_json::json!({"ok": false, "error": "Missing PNG payload"}),
+                            400,
+                        ));
+                        continue;
                     };
                     let scr_dir = resolve_scr_dir();
                     if let Err(e) = std::fs::create_dir_all(&scr_dir) {
@@ -633,7 +684,8 @@ pub fn spawn_http_server(
                             "ok": true,
                             "path": target_path.to_string_lossy(),
                             "filename": out_name,
-                            "clipboard": clipboard_ok
+                            "clipboard": clipboard_ok,
+                            "scope": scope
                         }),
                         200,
                     ));

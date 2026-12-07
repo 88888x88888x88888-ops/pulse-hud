@@ -16,6 +16,18 @@ interface MainTrendChartProps {
 
 type ChartMode = 'all' | 'github' | 'threads';
 
+const CHART_MODE_STORAGE_KEY = 'pulsehud_chart_mode_v1';
+
+function readChartMode(): ChartMode {
+  try {
+    const raw = localStorage.getItem(CHART_MODE_STORAGE_KEY);
+    if (raw === 'github' || raw === 'threads' || raw === 'all') return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 'all';
+}
+
 const SHORT_REPO_NAMES: Record<string, string> = {
   'dlna-plus-mini-server': 'DLNA+',
   'multi-monitor-tray-dimmer': 'Dimmer',
@@ -61,8 +73,17 @@ export function MainTrendChart({
   onChartReady,
 }: MainTrendChartProps) {
   const t = COPY[lang];
-  const [mode, setMode] = useState<ChartMode>('all');
+  const [mode, setMode] = useState<ChartMode>(() => readChartMode());
   const [focusedRepo, setFocusedRepo] = useState<string | null>(null);
+
+  const handleChangeMode = (next: ChartMode) => {
+    setMode(next);
+    try {
+      localStorage.setItem(CHART_MODE_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const { orderedRepos, colorByRepo } = useMemo(() => buildRepoColorMap(repos), [repos]);
 
@@ -483,7 +504,7 @@ export function MainTrendChart({
                 key={m}
                 type="button"
                 data-active={mode === m}
-                onClick={() => setMode(m)}
+                onClick={() => handleChangeMode(m)}
                 className="ph-pill-btn"
               >
                 {m === 'all'
