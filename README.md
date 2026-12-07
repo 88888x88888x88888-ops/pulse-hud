@@ -12,6 +12,9 @@
 
 ### Возможности
 
+- **Модульная сетка (`Настроить сетку` / `Зафиксировать`):**
+  - Все карточки в режимах *HUD экран* и *Аналитика* свободно перетаскиваются мышкой за верхнюю панель и меняют размер за любой край или угол, а квадратный график *Динамика GitHub и Threads* и карточка **«Вот бы!»** гармонично делят экран рядом с *Проектами*.
+  - Индивидуальные пропорции сохраняются в `config.json` и в браузере, есть кнопка быстрого сброса к стандартной раскладке.
 - **Размещение на любом мониторе и два режима вида (`Аналитика` / `HUD экран`):**
   - В заголовке окна и в системном трее можно в один клик перенести окно на Монитор 1, 2 или 3 (`Ctrl+1..3`) и развернуть в безрамочный **Fullscreen HUD (`F11`)**.
   - Поддерживается режим «Поверх всех окон» и доступ с телефона/планшета по локальной сети (`http://IP:18420`).
@@ -34,7 +37,7 @@
 
 ### Быстрый старт
 
-1. Скачайте `pulse-hud-v1.1.0-win64.zip` со страницы **[GitHub Releases](https://github.com/88888x88888x88888-ops/pulse-hud/releases/latest)** и распакуйте в любую папку.
+1. Скачайте `pulse-hud-v1.2.0-win64.zip` со страницы **[GitHub Releases](https://github.com/88888x88888x88888-ops/pulse-hud/releases/latest)** и распакуйте в любую папку.
 2. Запустите `pulse-hud.exe`.
 3. Откройте **Настройки** (иконка шестерёнки):
    - **GitHub**: укажите имя пользователя/организации (при желании — PAT для Traffic API).
@@ -73,6 +76,7 @@ cargo build --release
 
 ### Key Highlights
 
+- **Free-Form Modular Grid (`Customize grid` / `Lock grid`):** drag and freely resize any module card in both Analytics and HUD View (24-column snap canvas, persisted in `config.json` & `localStorage`), with the square Activity chart, Projects Donut, and Votby.ru card balanced side-by-side.
 - **Any Monitor, Windowed or Borderless Fullscreen HUD (`F11` / `Ctrl+1..3`):** move cleanly between displays from the custom titlebar or tray menu, pin on top, or view over LAN.
 - **Persistent Local Snapshots:** keeps daily GitHub view counts beyond GitHub's 14-day retention limit.
 - **Zero-Server Threads Chrome Extension (`extension/`):** reads your active `threads.com` session locally and pushes stats only to `127.0.0.1:18420`.

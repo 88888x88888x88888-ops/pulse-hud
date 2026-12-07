@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type * as echartsType from 'echarts/core';
+import { Lock } from 'lucide-react';
 import { Titlebar } from './components/Titlebar';
 import { FilterBar } from './components/FilterBar';
 import { TimelineScrubber } from './components/TimelineScrubber';
 import { KpiGrid } from './components/KpiGrid';
 import { MainTrendChart } from './components/MainTrendChart';
+import { ModularGrid, type ModularModuleItem } from './components/ModularGrid';
 import { RepoDonutCard } from './components/RepoDonutCard';
 import { ReleasesCard } from './components/ReleasesCard';
 import { ThreadsCard } from './components/ThreadsCard';
@@ -15,8 +17,26 @@ import { SettingsDialog } from './components/SettingsDialog';
 import { useDashboard } from './hooks/useDashboard';
 import { sliceSeriesToIndex } from './lib/analytics';
 import { COPY } from './lib/i18n';
+import {
+  DEFAULT_ANALYTICS_LAYOUT,
+  DEFAULT_HUD_LAYOUT,
+  type GridItemLayout,
+  type SavedLayouts,
+  mergeWithDefaults,
+  parseSavedLayouts,
+} from './lib/layout';
 import { isEmbeddedWebView, postWindowAction } from './lib/utils';
 import type { Lang, Period, ViewMode } from './types';
+
+const LAYOUTS_STORAGE_KEY = 'pulsehud_layouts_v1';
+
+function readLocalLayouts(): SavedLayouts {
+  try {
+    return parseSavedLayouts(localStorage.getItem(LAYOUTS_STORAGE_KEY));
+  } catch {
+    return {};
+  }
+}
 
 export function App() {
   const initialQuery = useMemo(() => new URLSearchParams(window.location.search), []);
@@ -37,6 +57,9 @@ export function App() {
 
   const [scrubberEnd, setScrubberEnd] = useState<number>(9999);
   const [playing, setPlaying] = useState(false);
+  const [layoutEditing, setLayoutEditing] = useState(false);
+  const [savedLayouts, setSavedLayouts] = useState<SavedLayouts>(() => readLocalLayouts());
+  const lastServerLayoutsRef = useRef<string | null>(null);
   const mainChartRef = useRef<echartsType.ECharts | null>(null);
 
   const {
@@ -57,6 +80,22 @@ export function App() {
     setFullscreen(config.fullscreen_on_start);
     setAlwaysOnTop(config.always_on_top);
   }, [config?.lang, config?.default_view, config?.default_monitor, qLang, qView]);
+
+  // Hydrate saved modular grid layouts from config.json when present
+  useEffect(() => {
+    if (!config) return;
+    const raw = config.layouts_json ?? '';
+    if (lastServerLayoutsRef.current === raw) return;
+    lastServerLayoutsRef.current = raw;
+    if (raw.trim()) {
+      setSavedLayouts(parseSavedLayouts(raw));
+      try {
+        localStorage.setItem(LAYOUTS_STORAGE_KEY, raw);
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+  }, [config]);
 
   // Reset timeline scrubber when series length changes
   const seriesLength = data?.series.length ?? 0;
@@ -123,6 +162,50 @@ export function App() {
     () => (data ? sliceSeriesToIndex(data.series, scrubberEnd) : []),
     [data, scrubberEnd],
   );
+
+  const hudLayout = useMemo(
+    () => mergeWithDefaults(savedLayouts.hud, DEFAULT_HUD_LAYOUT),
+    [savedLayouts.hud],
+  );
+  const analyticsLayout = useMemo(
+    () => mergeWithDefaults(savedLayouts.analytics, DEFAULT_ANALYTICS_LAYOUT),
+    [savedLayouts.analytics],
+  );
+
+  const handleLayoutLiveChange = useCallback((mode: ViewMode, next: GridItemLayout[]) => {
+    setSavedLayouts((prev) => ({ ...prev, [mode]: next }));
+  }, []);
+
+  const persistLayoutsObject = useCallback(
+    (nextSaved: SavedLayouts) => {
+      const hasAny = Boolean(nextSaved.hud?.length || nextSaved.analytics?.length);
+      const raw = hasAny ? JSON.stringify(nextSaved) : '';
+      lastServerLayoutsRef.current = raw;
+      setSavedLayouts(nextSaved);
+      try {
+        if (raw) localStorage.setItem(LAYOUTS_STORAGE_KEY, raw);
+        else localStorage.removeItem(LAYOUTS_STORAGE_KEY);
+      } catch {
+        // ignore storage quota errors
+      }
+      void saveConfig({ layouts_json: raw });
+    },
+    [saveConfig],
+  );
+
+  const handleLayoutCommit = useCallback(
+    (mode: ViewMode, next: GridItemLayout[]) => {
+      const nextSaved: SavedLayouts = { ...savedLayouts, [mode]: next };
+      persistLayoutsObject(nextSaved);
+    },
+    [savedLayouts, persistLayoutsObject],
+  );
+
+  const handleResetLayout = useCallback(() => {
+    const nextSaved: SavedLayouts = { ...savedLayouts };
+    delete nextSaved[viewMode];
+    persistLayoutsObject(nextSaved);
+  }, [savedLayouts, viewMode, persistLayoutsObject]);
 
   const handleToggleLang = () => {
     const next: Lang = lang === 'ru' ? 'en' : 'ru';
@@ -220,11 +303,29 @@ export function App() {
               viewMode={viewMode}
               demoMode={data.demo_mode}
               githubUsername={config?.github_username || ''}
+              layoutEditing={layoutEditing}
+              hasCustomLayout={Boolean(savedLayouts[viewMode]?.length)}
               onChangePeriod={setPeriod}
               onChangeRepo={setSelectedRepo}
               onChangeView={setViewMode}
               onExportPng={handleExportPng}
+              onToggleLayoutEdit={() => setLayoutEditing((v) => !v)}
+              onResetLayout={handleResetLayout}
             />
+
+            {layoutEditing && (
+              <div className="rounded-xl border border-[#5EEAD4]/35 bg-[#5EEAD4]/10 px-3.5 py-2 text-xs text-[#CCFBF1] flex items-center justify-between gap-2 shrink-0">
+                <span>{t.layoutHint}</span>
+                <button
+                  type="button"
+                  onClick={() => setLayoutEditing(false)}
+                  className="px-2.5 py-1 rounded-full bg-[#5EEAD4]/20 hover:bg-[#5EEAD4]/35 border border-[#5EEAD4]/50 text-[#5EEAD4] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                >
+                  <Lock className="w-3 h-3" />
+                  {t.lockLayout}
+                </button>
+              </div>
+            )}
 
             {data.demo_mode && viewMode !== 'hud' && (
               <div className="rounded-xl border border-amber-400/25 bg-amber-400/10 px-3.5 py-2 text-xs text-amber-200 flex items-center justify-between gap-2 shrink-0">
@@ -243,7 +344,24 @@ export function App() {
             )}
 
             {viewMode === 'hud' ? (
-              <HudView lang={lang} data={data} visibleSeries={visibleSeries} />
+              <HudView
+                lang={lang}
+                data={data}
+                visibleSeries={visibleSeries}
+                layout={hudLayout}
+                layoutEditing={layoutEditing}
+                checkingVotby={manualRefreshing}
+                onChangeLayout={(next) => handleLayoutLiveChange('hud', next)}
+                onCommitLayout={(next) => handleLayoutCommit('hud', next)}
+                onCheckVotby={() => void triggerManualRefresh('votby')}
+                onOpenVotbySettings={() => {
+                  setSettingsTab('votby');
+                  setSettingsOpen(true);
+                }}
+                onChartReady={(inst) => {
+                  mainChartRef.current = inst;
+                }}
+              />
             ) : (
               <>
                 <TimelineScrubber
@@ -267,67 +385,96 @@ export function App() {
 
                 <KpiGrid lang={lang} kpis={data.kpis} />
 
-                <section className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-                  <div className="lg:col-span-8 min-w-0">
-                    <MainTrendChart
-                      lang={lang}
-                      series={visibleSeries}
-                      height={290}
-                      onChartReady={(inst) => {
-                        mainChartRef.current = inst;
-                      }}
-                    />
-                  </div>
-                  <div className="lg:col-span-4 min-w-0">
-                    <RepoDonutCard lang={lang} repos={data.repos} />
-                  </div>
-                </section>
-
-                <section className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 pb-4">
-                  <div className="lg:col-span-5 min-w-0">
-                    <ReleasesCard
-                      lang={lang}
-                      repos={data.repos}
-                      referrers={data.top_referrers}
-                    />
-                  </div>
-                  <div className="lg:col-span-4 min-w-0">
-                    <ThreadsCard
-                      lang={lang}
-                      handle={data.threads_profile.handle}
-                      followers={data.threads_profile.followers}
-                      connectionMode={data.threads_profile.connection_mode}
-                      posts={data.threads_posts}
-                      bestHours={data.best_hours}
-                      onOpenThreadsSettings={() => {
-                        setSettingsTab('threads');
-                        setSettingsOpen(true);
-                      }}
-                    />
-                  </div>
-                  <div className="lg:col-span-3 min-w-0">
-                    <DonationsCard
-                      lang={lang}
-                      donations={data.donations}
-                      fundraise={data.fundraise}
-                      checking={manualRefreshing}
-                      onCheckNow={() => void triggerManualRefresh('yoomoney')}
-                    />
-                  </div>
-                </section>
-
                 <section className="pb-4">
-                  <VotbyCard
-                    lang={lang}
-                    summary={data.votby_summary}
-                    ideas={data.votby_ideas}
-                    source={data.sources.votby}
-                    checking={manualRefreshing}
-                    onCheckNow={() => void triggerManualRefresh('votby')}
-                    onOpenSettings={() => {
-                      setSettingsTab('votby');
-                      setSettingsOpen(true);
-                    }}
+                  <ModularGrid
+                    layout={analyticsLayout}
+                    editing={layoutEditing}
+                    rowHeight={24}
+                    gap={14}
+                    onChange={(next) => handleLayoutLiveChange('analytics', next)}
+                    onCommit={(next) => handleLayoutCommit('analytics', next)}
+                    items={[
+                      {
+                        id: 'trend',
+                        title: t.modules.trend,
+                        render: () => (
+                          <MainTrendChart
+                            lang={lang}
+                            series={visibleSeries}
+                            height="100%"
+                            onChartReady={(inst) => {
+                              mainChartRef.current = inst;
+                            }}
+                          />
+                        ),
+                      },
+                      {
+                        id: 'donut',
+                        title: t.modules.donut,
+                        render: () => <RepoDonutCard lang={lang} repos={data.repos} compact />,
+                      },
+                      {
+                        id: 'votby',
+                        title: t.modules.votby,
+                        render: () => (
+                          <VotbyCard
+                            lang={lang}
+                            summary={data.votby_summary}
+                            ideas={data.votby_ideas}
+                            source={data.sources.votby}
+                            checking={manualRefreshing}
+                            compact
+                            onCheckNow={() => void triggerManualRefresh('votby')}
+                            onOpenSettings={() => {
+                              setSettingsTab('votby');
+                              setSettingsOpen(true);
+                            }}
+                          />
+                        ),
+                      },
+                      {
+                        id: 'releases',
+                        title: t.modules.releases,
+                        render: () => (
+                          <ReleasesCard
+                            lang={lang}
+                            repos={data.repos}
+                            referrers={data.top_referrers}
+                          />
+                        ),
+                      },
+                      {
+                        id: 'threads',
+                        title: t.modules.threads,
+                        render: () => (
+                          <ThreadsCard
+                            lang={lang}
+                            handle={data.threads_profile.handle}
+                            followers={data.threads_profile.followers}
+                            connectionMode={data.threads_profile.connection_mode}
+                            posts={data.threads_posts}
+                            bestHours={data.best_hours}
+                            onOpenThreadsSettings={() => {
+                              setSettingsTab('threads');
+                              setSettingsOpen(true);
+                            }}
+                          />
+                        ),
+                      },
+                      {
+                        id: 'donations',
+                        title: t.modules.donations,
+                        render: () => (
+                          <DonationsCard
+                            lang={lang}
+                            donations={data.donations}
+                            fundraise={data.fundraise}
+                            checking={manualRefreshing}
+                            onCheckNow={() => void triggerManualRefresh('yoomoney')}
+                          />
+                        ),
+                      },
+                    ]}
                   />
                 </section>
               </>

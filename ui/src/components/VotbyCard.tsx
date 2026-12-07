@@ -18,6 +18,7 @@ interface VotbyCardProps {
   ideas: VotbyIdeaRecord[];
   source?: SourceStatus;
   checking: boolean;
+  compact?: boolean;
   onCheckNow: () => void;
   onOpenSettings: () => void;
 }
@@ -28,6 +29,7 @@ export function VotbyCard({
   ideas,
   source,
   checking,
+  compact = false,
   onCheckNow,
   onOpenSettings,
 }: VotbyCardProps) {
@@ -85,8 +87,12 @@ export function VotbyCard({
   ];
 
   return (
-    <div className="ph-card p-5 flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div
+      className={`ph-card h-full min-h-0 flex flex-col overflow-hidden ${
+        compact ? 'p-4 gap-3' : 'p-5 gap-3.5'
+      }`}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2 shrink-0">
         <div>
           <div className="flex items-center gap-2">
             <Lightbulb className="w-4 h-4 text-[#FBBF24] shrink-0" />
@@ -140,11 +146,11 @@ export function VotbyCard({
       ) : (
         <>
           {/* Aggregate stats matching votby.ru highlighted KPIs */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(108px,1fr))] gap-2 shrink-0">
             {topStats.map((st) => (
               <div
                 key={st.key}
-                className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 flex items-center justify-between gap-2"
+                className="rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-2 flex items-center justify-between gap-2"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   {st.icon}
@@ -158,14 +164,14 @@ export function VotbyCard({
           </div>
 
           {/* 4 poll options summary across all published ideas */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-1.5 shrink-0">
             {pollBreakdown.map((opt) => (
               <div
                 key={opt.key}
-                className="rounded-lg border border-white/8 bg-white/[0.02] px-3 py-2 flex items-center justify-between gap-2"
+                className="rounded-lg border border-white/8 bg-white/[0.02] px-2.5 py-1.5 flex items-center justify-between gap-2"
               >
-                <span className="text-[11px] text-[#B4C2D6] whitespace-nowrap">{opt.label}</span>
-                <span className={`ph-tabular text-sm font-bold ${opt.accent} shrink-0`}>
+                <span className="text-[11px] text-[#B4C2D6] truncate">{opt.label}</span>
+                <span className={`ph-tabular text-xs font-bold ${opt.accent} shrink-0`}>
                   {formatNum(opt.value, lang)}
                 </span>
               </div>
@@ -174,12 +180,12 @@ export function VotbyCard({
 
           {/* Per-idea breakdown rows */}
           {ideas.length > 0 ? (
-            <div className="flex flex-col gap-2">
+            <div className="flex-1 min-h-0 overflow-y-auto ph-scroll pr-1 flex flex-col gap-2">
               {ideas.map((idea) => (
                 <div
                   key={idea.id}
                   onClick={() => void postWindowAction('open_url', { url: idea.url })}
-                  className="rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.06] hover:border-white/20 px-3.5 py-2.5 transition-colors cursor-pointer flex flex-col gap-2"
+                  className="rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.06] hover:border-white/20 px-3 py-2 transition-colors cursor-pointer flex flex-col gap-1.5 shrink-0"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">

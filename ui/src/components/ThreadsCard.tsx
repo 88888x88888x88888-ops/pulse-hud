@@ -25,8 +25,8 @@ export function ThreadsCard({
   const t = COPY[lang];
 
   return (
-    <div className="ph-card p-5 flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-2">
+    <div className="ph-card h-full min-h-0 p-5 flex flex-col gap-4 overflow-hidden">
+      <div className="flex items-start justify-between gap-2 shrink-0">
         <div>
           <h2 className="text-base font-semibold text-white">{t.sections.threadsTitle}</h2>
           <p className="text-xs text-[#96A6BD] mt-0.5">{t.sections.threadsSub}</p>
@@ -43,7 +43,7 @@ export function ThreadsCard({
       </div>
 
       {/* Best Posting Hours Callout */}
-      <div className="rounded-xl border border-[#A78BFA]/25 bg-[#A78BFA]/10 px-3.5 py-2.5 flex items-start gap-2.5">
+      <div className="rounded-xl border border-[#A78BFA]/25 bg-[#A78BFA]/10 px-3.5 py-2.5 flex items-start gap-2.5 shrink-0">
         <Clock className="w-4 h-4 text-[#A78BFA] mt-0.5 shrink-0" />
         <div className="text-xs text-[#D6DFEC] leading-relaxed">
           <span className="font-semibold text-white">{t.sections.bestHours} </span>
@@ -61,7 +61,7 @@ export function ThreadsCard({
       </div>
 
       {/* Posts list with breakout / below badges */}
-      <div className="flex flex-col gap-2">
+      <div className="flex-1 min-h-0 overflow-y-auto ph-scroll pr-1 flex flex-col gap-2">
         {posts.length > 0 ? (
           posts.slice(0, 5).map((post) => {
             const badge =

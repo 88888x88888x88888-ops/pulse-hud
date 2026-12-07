@@ -837,7 +837,7 @@ export function SettingsDialog({
               {tab === 'about' && (
                 <div className="flex flex-col gap-4 text-xs text-[#D6DFEC] leading-relaxed">
                   <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-                    <div className="text-base font-bold text-white">PulseHUD v{appVersion || '1.1.0'}</div>
+                    <div className="text-base font-bold text-white">PulseHUD v{appVersion || '1.2.0'}</div>
                     <p className="mt-2">{t.settings.aboutDesc}</p>
                   </div>
 

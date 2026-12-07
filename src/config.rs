@@ -34,6 +34,8 @@ pub struct AppConfig {
     pub yoomoney_notify_tray: bool,
     pub votby_profile: String,
     pub votby_interval_mins: u64,
+    #[serde(default)]
+    pub layouts_json: String,
     pub last_update_check_ts: u64,
 }
 
@@ -65,6 +67,7 @@ pub struct AppConfigDto {
     pub yoomoney_notify_tray: bool,
     pub votby_profile: String,
     pub votby_interval_mins: u64,
+    pub layouts_json: String,
     pub last_update_check_ts: u64,
 }
 
@@ -112,6 +115,7 @@ impl Default for AppConfig {
             yoomoney_notify_tray: true,
             votby_profile: String::new(),
             votby_interval_mins: 15,
+            layouts_json: String::new(),
             last_update_check_ts: 0,
         }
     }
@@ -146,6 +150,7 @@ impl AppConfig {
             yoomoney_notify_tray: self.yoomoney_notify_tray,
             votby_profile: self.votby_profile.clone(),
             votby_interval_mins: self.votby_interval_mins,
+            layouts_json: self.layouts_json.clone(),
             last_update_check_ts: self.last_update_check_ts,
         }
     }

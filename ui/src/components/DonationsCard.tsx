@@ -26,8 +26,8 @@ export function DonationsCard({
     : 0;
 
   return (
-    <div className="ph-card p-5 flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-2">
+    <div className="ph-card h-full min-h-0 p-5 flex flex-col gap-4 overflow-hidden">
+      <div className="flex items-start justify-between gap-2 shrink-0">
         <div>
           <h2 className="text-base font-semibold text-white">{t.sections.donationsTitle}</h2>
           <p className="text-xs text-[#96A6BD] mt-0.5">{t.sections.donationsSub}</p>
@@ -46,7 +46,7 @@ export function DonationsCard({
 
       {/* Public fundraise page box */}
       {fundraise.url && (
-        <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 flex flex-col gap-2">
+        <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 flex flex-col gap-2 shrink-0">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="inline-flex items-center gap-1.5 font-medium text-[#F4F7FB]">
               <HeartHandshake className="w-3.5 h-3.5 text-[#34D399]" />
@@ -94,7 +94,7 @@ export function DonationsCard({
       )}
 
       {/* OAuth API donations feed */}
-      <div className="flex flex-col gap-2">
+      <div className="flex-1 min-h-0 overflow-y-auto ph-scroll pr-1 flex flex-col gap-2">
         {donations.length > 0 ? (
           donations.slice(0, 6).map((don) => (
             <div

@@ -53,6 +53,7 @@ struct ConfigPatch {
     yoomoney_notify_tray: Option<bool>,
     votby_profile: Option<String>,
     votby_interval_mins: Option<u64>,
+    layouts_json: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -284,6 +285,7 @@ pub fn spawn_http_server(
                             cfg.votby_profile = v;
                         }
                         if let Some(v) = patch.votby_interval_mins { cfg.votby_interval_mins = v.max(1); }
+                        if let Some(v) = patch.layouts_json { cfg.layouts_json = v; }
 
                         let _ = save_config(&cfg_path, &cfg);
                         cfg.to_dto()

@@ -65,7 +65,7 @@ export function RepoDonutCard({ lang, repos, compact = false }: RepoDonutCardPro
   }, [sorted, totalDownloads, compact]);
 
   return (
-    <div className={`ph-card flex flex-col justify-between h-full ${compact ? 'p-4' : 'p-5'}`}>
+    <div className={`ph-card flex flex-col justify-between h-full min-h-0 overflow-hidden ${compact ? 'p-4' : 'p-5'}`}>
       <div className="flex items-baseline justify-between gap-2 shrink-0">
         <h2 className="text-base font-semibold text-white">{t.charts.donutTitle}</h2>
         <span className="text-xs text-[#96A6BD]">{t.charts.donutSub}</span>
@@ -83,7 +83,7 @@ export function RepoDonutCard({ lang, repos, compact = false }: RepoDonutCardPro
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 pt-2 border-t border-white/10">
+      <div className="flex flex-col gap-1.5 pt-2 border-t border-white/10 max-h-[42%] overflow-y-auto ph-scroll pr-1 shrink-0">
         {sorted.map((r, i) => {
           const share = totalDownloads > 0 ? (r.total_downloads / totalDownloads) * 100 : 0;
           return (

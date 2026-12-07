@@ -64,7 +64,7 @@ export function useDashboard(period: Period, selectedRepo: string, lang: string)
   }, [fetchDashboard, fetchConfigAndMonitors]);
 
   const triggerManualRefresh = useCallback(
-    async (source: 'all' | 'github' | 'threads' | 'yoomoney' = 'all') => {
+    async (source: 'all' | 'github' | 'threads' | 'yoomoney' | 'votby' = 'all') => {
       setManualRefreshing(true);
       try {
         await fetch('/api/refresh', {

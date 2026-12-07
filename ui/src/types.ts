@@ -232,4 +232,5 @@ export interface AppConfigDto {
   yoomoney_notify_tray: boolean;
   votby_profile: string;
   votby_interval_mins: number;
+  layouts_json?: string;
 }
