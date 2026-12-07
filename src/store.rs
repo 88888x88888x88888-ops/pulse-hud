@@ -232,6 +232,7 @@ pub struct DailyPointDto {
     pub yoomoney_count: u64,
     pub release_events: Vec<String>,
     pub thread_events: Vec<String>,
+    pub repo_downloads: BTreeMap<String, u64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -525,7 +526,7 @@ pub fn build_dashboard(
     };
 
     let mut release_events_map: HashMap<String, Vec<String>> = HashMap::new();
-    let mut release_dl_fallback: HashMap<String, u64> = HashMap::new();
+    let mut release_dl_fallback: HashMap<(String, String), u64> = HashMap::new();
     for r in &filtered_repos {
         let tracked_days_with_dl = hist
             .repo_daily
@@ -541,7 +542,9 @@ pub fn build_dashboard(
                     .or_default()
                     .push(format!("{} {} ({})", r.name, rel.tag, rel.total_downloads));
                 if use_fallback {
-                    *release_dl_fallback.entry(d.to_string()).or_insert(0) += rel.total_downloads;
+                    *release_dl_fallback
+                        .entry((r.name.clone(), d.to_string()))
+                        .or_insert(0) += rel.total_downloads;
                 }
             }
         }
@@ -579,21 +582,26 @@ pub fn build_dashboard(
         let d = start_date + Duration::days(offset);
         let ds = d.format("%Y-%m-%d").to_string();
 
-        let mut dl = 0u64;
+        let mut repo_downloads: BTreeMap<String, u64> = BTreeMap::new();
         let mut vw = 0u64;
         let mut unq = 0u64;
-        for (repo_name, buckets) in &hist.repo_daily {
-            if selected_repo != "all" && repo_name != selected_repo {
-                continue;
-            }
-            if let Some(b) = buckets.get(&ds) {
-                dl += b.downloads_delta;
+        for r in &filtered_repos {
+            let mut repo_dl = 0u64;
+            if let Some(b) = hist.repo_daily.get(&r.name).and_then(|m| m.get(&ds)) {
+                repo_dl = b.downloads_delta;
                 vw += b.views;
                 unq += b.uniques;
             }
+            let fb = release_dl_fallback
+                .get(&(r.name.clone(), ds.clone()))
+                .copied()
+                .unwrap_or(0);
+            let repo_eff = repo_dl.max(fb);
+            if repo_eff > 0 {
+                repo_downloads.insert(r.name.clone(), repo_eff);
+            }
         }
-        let fallback_dl = release_dl_fallback.get(&ds).copied().unwrap_or(0);
-        let effective_dl = dl.max(fallback_dl);
+        let effective_dl: u64 = repo_downloads.values().sum();
         let tb = hist.threads_daily.get(&ds);
         let tv = tb.map(|x| x.views).unwrap_or(0);
         let tp = tb.map(|x| x.posts).unwrap_or(0);
@@ -614,6 +622,7 @@ pub fn build_dashboard(
             yoomoney_count: ym_cnt,
             release_events: release_events_map.remove(&ds).unwrap_or_default(),
             thread_events: thread_events_map.remove(&ds).unwrap_or_default(),
+            repo_downloads,
         });
     }
 
@@ -896,9 +905,22 @@ fn build_demo_dashboard(cfg: &AppConfig, period: &str, selected_repo: &str) -> D
         let ds = d.format("%Y-%m-%d").to_string();
         let wave = ((i as f64 * 0.45).sin() * 0.4 + 1.0).max(0.3);
         let spike = if i + 4 == days { 2.4 } else if i + 11 == days { 1.8 } else { 1.0 };
+        let base_dl = (14.0 * wave * spike).round() as u64;
+        let mut repo_downloads = BTreeMap::new();
+        if selected_repo == "all" {
+            let dl_dimmer = ((base_dl as f64) * 0.46).round() as u64;
+            let dl_pin = ((base_dl as f64) * 0.33).round() as u64;
+            let dl_dlna = base_dl.saturating_sub(dl_dimmer + dl_pin);
+            if dl_dimmer > 0 { repo_downloads.insert("multi-monitor-tray-dimmer".to_string(), dl_dimmer); }
+            if dl_pin > 0 { repo_downloads.insert("pinshot".to_string(), dl_pin); }
+            if dl_dlna > 0 { repo_downloads.insert("dlna-plus-mini-server".to_string(), dl_dlna); }
+        } else if base_dl > 0 {
+            repo_downloads.insert(selected_repo.to_string(), base_dl);
+        }
+        let sum_dl: u64 = repo_downloads.values().sum();
         series.push(DailyPointDto {
             date: ds,
-            github_downloads: (14.0 * wave * spike).round() as u64,
+            github_downloads: sum_dl,
             github_views: (185.0 * wave * spike).round() as u64,
             github_uniques: (96.0 * wave * spike).round() as u64,
             threads_views: (740.0 * wave * spike).round() as u64,
@@ -907,6 +929,7 @@ fn build_demo_dashboard(cfg: &AppConfig, period: &str, selected_repo: &str) -> D
             yoomoney_count: if i == days - 2 || i == days - 9 { 1 } else { 0 },
             release_events: if i + 4 == days { vec!["dlna-plus-mini-server v1.1.0".to_string()] } else { vec![] },
             thread_events: vec![],
+            repo_downloads,
         });
     }
 
@@ -1311,5 +1334,42 @@ mod tests {
         assert_eq!(hist.votby_ideas.len(), 1);
         assert_eq!(hist.votby_summary.total_views, 77);
         assert_eq!(hist.sources.votby.state, "error");
+    }
+
+    #[test]
+    fn series_repo_downloads_matches_total_per_day() {
+        let today = Utc::now().date_naive().format("%Y-%m-%d").to_string();
+        let mut hist = SnapshotHistory::default();
+        hist.repos = vec![
+            RepoSummary {
+                name: "dlna-plus-mini-server".into(),
+                total_downloads: 49,
+                releases: vec![RepoRelease {
+                    tag: "v1.1.3".into(),
+                    published_at: format!("{today}T09:00:00Z"),
+                    total_downloads: 11,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            RepoSummary {
+                name: "pinshot".into(),
+                total_downloads: 22,
+                releases: vec![RepoRelease {
+                    tag: "v1.1.6".into(),
+                    published_at: format!("{today}T10:00:00Z"),
+                    total_downloads: 5,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ];
+        let cfg = AppConfig::default();
+        let dto = build_dashboard(&hist, &cfg, "7d", "all");
+        let last = dto.series.last().unwrap();
+        assert_eq!(last.github_downloads, 16);
+        assert_eq!(last.repo_downloads.get("dlna-plus-mini-server"), Some(&11));
+        assert_eq!(last.repo_downloads.get("pinshot"), Some(&5));
+        assert_eq!(last.repo_downloads.values().sum::<u64>(), last.github_downloads);
     }
 }

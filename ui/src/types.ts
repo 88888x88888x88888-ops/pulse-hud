@@ -142,6 +142,7 @@ export interface DailyPoint {
   yoomoney_count: number;
   release_events: string[];
   thread_events: string[];
+  repo_downloads?: Record<string, number>;
 }
 
 export interface SourceStatus {

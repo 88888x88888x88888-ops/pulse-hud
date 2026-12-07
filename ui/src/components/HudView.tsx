@@ -47,6 +47,7 @@ export function HudView({
           <MainTrendChart
             lang={lang}
             series={visibleSeries}
+            repos={data.repos}
             height="100%"
             onChartReady={onChartReady}
           />

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { EChart } from './EChart';
+import { buildRepoColorMap } from '../lib/colors';
 import { COPY, formatNum } from '../lib/i18n';
 import type { Lang, RepoSummary } from '../types';
 
@@ -9,19 +10,16 @@ interface RepoDonutCardProps {
   compact?: boolean;
 }
 
-const SLICE_COLORS = ['#5EEAD4', '#F6AD55', '#A78BFA', '#38BDF8', '#34D399', '#FB7185'];
-
 export function RepoDonutCard({ lang, repos, compact = false }: RepoDonutCardProps) {
   const t = COPY[lang];
 
-  const sorted = useMemo(
-    () =>
-      [...repos]
-        .filter((r) => r.total_downloads > 0)
-        .sort((a, b) => b.total_downloads - a.total_downloads)
-        .slice(0, 5),
-    [repos],
-  );
+  const { sorted, colorByRepo } = useMemo(() => {
+    const map = buildRepoColorMap(repos);
+    return {
+      sorted: map.orderedRepos.slice(0, 5),
+      colorByRepo: map.colorByRepo,
+    };
+  }, [repos]);
   const totalDownloads = useMemo(
     () => sorted.reduce((acc, r) => acc + r.total_downloads, 0),
     [sorted],
@@ -30,10 +28,10 @@ export function RepoDonutCard({ lang, repos, compact = false }: RepoDonutCardPro
   const option = useMemo(() => {
     const data =
       sorted.length > 0 && totalDownloads > 0
-        ? sorted.map((r, i) => ({
+        ? sorted.map((r) => ({
             name: r.name,
             value: r.total_downloads,
-            itemStyle: { color: SLICE_COLORS[i % SLICE_COLORS.length] },
+            itemStyle: { color: colorByRepo[r.name] },
           }))
         : [{ name: 'No downloads', value: 1, itemStyle: { color: 'rgba(255,255,255,0.1)' } }];
 
@@ -62,7 +60,7 @@ export function RepoDonutCard({ lang, repos, compact = false }: RepoDonutCardPro
         },
       ],
     };
-  }, [sorted, totalDownloads, compact]);
+  }, [sorted, totalDownloads, compact, colorByRepo]);
 
   return (
     <div className={`ph-card flex flex-col justify-between h-full min-h-0 overflow-hidden ${compact ? 'p-4' : 'p-5'}`}>
@@ -84,14 +82,14 @@ export function RepoDonutCard({ lang, repos, compact = false }: RepoDonutCardPro
       </div>
 
       <div className="flex flex-col gap-1.5 pt-2 border-t border-white/10 max-h-[42%] overflow-y-auto ph-scroll pr-1 shrink-0">
-        {sorted.map((r, i) => {
+        {sorted.map((r) => {
           const share = totalDownloads > 0 ? (r.total_downloads / totalDownloads) * 100 : 0;
           return (
             <div key={r.name} className="flex items-center justify-between gap-2 text-xs">
               <span className="inline-flex items-center gap-2 text-[#D6DFEC] truncate">
                 <span
                   className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: SLICE_COLORS[i % SLICE_COLORS.length] }}
+                  style={{ backgroundColor: colorByRepo[r.name] }}
                 />
                 <span className="truncate">{r.name}</span>
               </span>

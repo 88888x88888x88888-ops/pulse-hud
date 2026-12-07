@@ -100,7 +100,7 @@ export function Titlebar({
             {t.appName}
           </span>
           <span className="ph-tabular text-[11px] text-[#96A6BD] px-1.5 py-0.5 rounded bg-white/5 border border-white/10 whitespace-nowrap">
-            v{appVersion || '1.2.4'}
+            v{appVersion || '1.2.5'}
           </span>
           {availableUpdateVersion && (
             <button
@@ -186,8 +186,8 @@ export function Titlebar({
                     key={m.id}
                     onSelect={() => onSelectMonitor(m.id)}
                     className={`flex items-center justify-between gap-3 px-2.5 py-2 rounded-lg cursor-pointer outline-none ${m.id === activeMonitor
-                        ? 'bg-white/12 text-white font-medium'
-                        : 'text-[#D6DFEC] hover:bg-white/[0.07]'
+                      ? 'bg-white/12 text-white font-medium'
+                      : 'text-[#D6DFEC] hover:bg-white/[0.07]'
                       }`}
                   >
                     <span className="inline-flex items-center gap-2 whitespace-nowrap">
@@ -210,8 +210,8 @@ export function Titlebar({
           onClick={onToggleFullscreen}
           title={t.fullscreen}
           className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors ${fullscreen
-              ? 'bg-[#5EEAD4]/15 border-[#5EEAD4]/50 text-[#5EEAD4]'
-              : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/10 text-[#D6DFEC] hover:text-white'
+            ? 'bg-[#5EEAD4]/15 border-[#5EEAD4]/50 text-[#5EEAD4]'
+            : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/10 text-[#D6DFEC] hover:text-white'
             }`}
         >
           {fullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
@@ -223,8 +223,8 @@ export function Titlebar({
             onClick={onToggleAlwaysOnTop}
             title={t.pinTop}
             className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors ${alwaysOnTop
-                ? 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#38BDF8]'
-                : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/10 text-[#D6DFEC] hover:text-white'
+              ? 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#38BDF8]'
+              : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/10 text-[#D6DFEC] hover:text-white'
               }`}
           >
             <Pin className="w-3.5 h-3.5" />
