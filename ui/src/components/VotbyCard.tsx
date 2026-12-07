@@ -74,18 +74,6 @@ export function VotbyCard({
     },
   ];
 
-  const pollBreakdown = [
-    { key: 'pay', label: t.sections.votbyPay, value: summary.ready_to_pay, accent: 'text-[#FBBF24]' },
-    { key: 'use', label: t.sections.votbyUse, value: summary.ready_to_use, accent: 'text-[#34D399]' },
-    {
-      key: 'participate',
-      label: t.sections.votbyParticipate,
-      value: summary.ready_to_participate,
-      accent: 'text-[#A78BFA]',
-    },
-    { key: 'invest', label: t.sections.votbyInvest, value: summary.ready_to_invest, accent: 'text-[#38BDF8]' },
-  ];
-
   return (
     <div
       className={`ph-card h-full min-h-0 flex flex-col overflow-hidden ${
@@ -146,36 +134,28 @@ export function VotbyCard({
       ) : (
         <>
           {/* Aggregate stats matching votby.ru highlighted KPIs */}
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(108px,1fr))] gap-2 shrink-0">
-            {topStats.map((st) => (
-              <div
-                key={st.key}
-                className="rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-2 flex items-center justify-between gap-2"
-              >
-                <div className="flex items-center gap-1.5 min-w-0">
-                  {st.icon}
-                  <span className="text-[11px] text-[#B4C2D6] truncate">{st.label}</span>
+          <div className="w-full shrink-0" style={{ containerType: 'inline-size' }}>
+            <div className="grid grid-cols-5 gap-1.5">
+              {topStats.map((st) => (
+                <div
+                  key={st.key}
+                  className="rounded-xl border border-white/10 bg-white/[0.03] px-2 py-2 flex flex-col justify-between gap-1 min-w-0"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    {st.icon}
+                    <span className="ph-tabular text-sm font-semibold text-white shrink-0">
+                      {formatNum(st.value, lang)}
+                    </span>
+                  </div>
+                  <span
+                    className="text-[#B4C2D6] whitespace-nowrap leading-none"
+                    style={{ fontSize: 'clamp(8.5px, 2.2cqw, 10.5px)' }}
+                  >
+                    {st.label}
+                  </span>
                 </div>
-                <span className="ph-tabular text-sm font-semibold text-white shrink-0">
-                  {formatNum(st.value, lang)}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          {/* 4 poll options summary across all published ideas */}
-          <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-1.5 shrink-0">
-            {pollBreakdown.map((opt) => (
-              <div
-                key={opt.key}
-                className="rounded-lg border border-white/8 bg-white/[0.02] px-2.5 py-1.5 flex items-center justify-between gap-2"
-              >
-                <span className="text-[11px] text-[#B4C2D6] truncate">{opt.label}</span>
-                <span className={`ph-tabular text-xs font-bold ${opt.accent} shrink-0`}>
-                  {formatNum(opt.value, lang)}
-                </span>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
 
           {/* Per-idea breakdown rows */}
@@ -227,19 +207,24 @@ export function VotbyCard({
                   </div>
 
                   {/* Per-idea 4 poll choices */}
-                  <div className="ph-tabular flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span className="px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/8 text-[#FDE68A] whitespace-nowrap">
-                      {t.sections.votbyPay}: {formatNum(idea.ready_to_pay, lang)}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/8 text-[#6EE7B7] whitespace-nowrap">
-                      {t.sections.votbyUse}: {formatNum(idea.ready_to_use, lang)}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/8 text-[#DDD6FE] whitespace-nowrap">
-                      {t.sections.votbyParticipate}: {formatNum(idea.ready_to_participate, lang)}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/8 text-[#BAE6FD] whitespace-nowrap">
-                      {t.sections.votbyInvest}: {formatNum(idea.ready_to_invest, lang)}
-                    </span>
+                  <div className="w-full" style={{ containerType: 'inline-size' }}>
+                    <div
+                      className="ph-tabular flex flex-nowrap items-center gap-1 leading-tight"
+                      style={{ fontSize: 'clamp(7.5px, 1.82cqw, 10.5px)' }}
+                    >
+                      <span className="px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/8 text-[#FDE68A] whitespace-nowrap shrink-0">
+                        {t.sections.votbyPay}: {formatNum(idea.ready_to_pay, lang)}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/8 text-[#6EE7B7] whitespace-nowrap shrink-0">
+                        {t.sections.votbyUse}: {formatNum(idea.ready_to_use, lang)}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/8 text-[#DDD6FE] whitespace-nowrap shrink-0">
+                        {t.sections.votbyParticipate}: {formatNum(idea.ready_to_participate, lang)}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-white/[0.04] border border-white/8 text-[#BAE6FD] whitespace-nowrap shrink-0">
+                        {t.sections.votbyInvest}: {formatNum(idea.ready_to_invest, lang)}
+                      </span>
+                    </div>
                   </div>
                 </div>
               ))}
