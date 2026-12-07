@@ -58,6 +58,8 @@ export function App() {
   const [scrubberEnd, setScrubberEnd] = useState<number>(9999);
   const [playing, setPlaying] = useState(false);
   const [layoutEditing, setLayoutEditing] = useState(false);
+  const [exportStatus, setExportStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const exportResetTimerRef = useRef<number | null>(null);
   const [savedLayouts, setSavedLayouts] = useState<SavedLayouts>(() => readLocalLayouts());
   const lastServerLayoutsRef = useRef<string | null>(null);
   const mainChartRef = useRef<echartsType.ECharts | null>(null);
@@ -235,17 +237,39 @@ export function App() {
     void postWindowAction('always_on_top', { value: next });
   };
 
-  const handleExportPng = () => {
+  const handleExportPng = async () => {
     const chartUrl = mainChartRef.current?.getDataURL({
       type: 'png',
       pixelRatio: 2,
       backgroundColor: '#09101d',
     });
     if (!chartUrl) return;
-    const a = document.createElement('a');
-    a.href = chartUrl;
-    a.download = `pulsehud-${period}-${new Date().toISOString().slice(0, 10)}.png`;
-    a.click();
+    const filename = `pulsehud-${period}-${new Date().toISOString().slice(0, 10)}.png`;
+    if (exportResetTimerRef.current !== null) {
+      window.clearTimeout(exportResetTimerRef.current);
+      exportResetTimerRef.current = null;
+    }
+    setExportStatus('saving');
+    try {
+      const resp = await fetch('/api/export/png', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data_url: chartUrl, filename }),
+      });
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`);
+      }
+      setExportStatus('saved');
+      exportResetTimerRef.current = window.setTimeout(() => {
+        setExportStatus('idle');
+      }, 2600);
+    } catch {
+      const a = document.createElement('a');
+      a.href = chartUrl;
+      a.download = filename;
+      a.click();
+      setExportStatus('idle');
+    }
   };
 
   const t = COPY[lang];
@@ -304,10 +328,11 @@ export function App() {
               demoMode={data.demo_mode}
               githubUsername={config?.github_username || ''}
               layoutEditing={layoutEditing}
+              exportStatus={exportStatus}
               onChangePeriod={setPeriod}
               onChangeRepo={setSelectedRepo}
               onChangeView={setViewMode}
-              onExportPng={handleExportPng}
+              onExportPng={() => void handleExportPng()}
               onToggleLayoutEdit={() => setLayoutEditing((v) => !v)}
             />
 

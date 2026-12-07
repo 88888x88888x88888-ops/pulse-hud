@@ -319,11 +319,10 @@ export function SettingsDialog({
                     key={item.id}
                     type="button"
                     onClick={() => setTab(item.id)}
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                      active
+                    className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${active
                         ? 'bg-white/11 border border-white/15 text-white'
                         : 'text-[#B4C2D6] hover:bg-white/[0.06] hover:text-white border border-transparent'
-                    }`}
+                      }`}
                   >
                     <span className="inline-flex items-center gap-2 whitespace-nowrap">
                       {item.icon}
@@ -707,9 +706,8 @@ export function SettingsDialog({
 
                     {ymWizardStatus.msg && (
                       <div
-                        className={`text-[11px] ${
-                          ymWizardStatus.ok ? 'text-emerald-300' : 'text-rose-300'
-                        }`}
+                        className={`text-[11px] ${ymWizardStatus.ok ? 'text-emerald-300' : 'text-rose-300'
+                          }`}
                       >
                         {ymWizardStatus.msg}
                       </div>
@@ -837,7 +835,7 @@ export function SettingsDialog({
               {tab === 'about' && (
                 <div className="flex flex-col gap-4 text-xs text-[#D6DFEC] leading-relaxed">
                   <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-                    <div className="text-base font-bold text-white">PulseHUD v{appVersion || '1.2.2'}</div>
+                    <div className="text-base font-bold text-white">PulseHUD v{appVersion || '1.2.4'}</div>
                     <p className="mt-2">{t.settings.aboutDesc}</p>
                   </div>
 

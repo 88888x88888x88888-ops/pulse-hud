@@ -1,4 +1,4 @@
-use crate::config::{save_config, AppConfig};
+use crate::config::{resolve_data_dir, save_config, AppConfig};
 use crate::poller::RefreshTarget;
 use crate::store::{
     build_dashboard, merge_threads_snapshot, save_history, SnapshotHistory, SourceStatus,
@@ -6,9 +6,10 @@ use crate::store::{
 use crate::threads::{normalize_extension_ingest, ExtensionIngestPayload};
 use crate::tray::AppEvent;
 use crate::updater::{apply_update, check_latest_release, unix_now_secs};
-use crate::win32::{list_monitors, set_autostart};
+use crate::win32::{copy_png_to_clipboard, list_monitors, set_autostart};
 use crate::yoomoney::exchange_oauth_code;
-use chrono::Utc;
+use base64::Engine as _;
+use chrono::{Local, Utc};
 use rust_embed::Embed;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -71,6 +72,90 @@ struct YooMoneyOAuthExchangeBody {
     client_secret: String,
     redirect_uri: String,
     code_or_url: String,
+}
+
+#[derive(Deserialize)]
+struct ExportPngBody {
+    data_url: String,
+    filename: Option<String>,
+}
+
+const MAX_EXPORT_PNG_BYTES: usize = 25 * 1024 * 1024;
+const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+fn decode_png_data_url(data_url: &str) -> Result<Vec<u8>, String> {
+    let trimmed = data_url.trim();
+    let b64 = if let Some(rest) = trimmed.strip_prefix("data:image/png;base64,") {
+        rest.trim()
+    } else if trimmed.starts_with("data:") {
+        return Err("Only PNG data URLs are supported".to_string());
+    } else {
+        trimmed
+    };
+    if b64.is_empty() {
+        return Err("Empty PNG payload".to_string());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(b64)
+        .map_err(|e| format!("Invalid base64 PNG: {e}"))?;
+    if bytes.len() > MAX_EXPORT_PNG_BYTES {
+        return Err("PNG payload exceeds 25 MB limit".to_string());
+    }
+    if bytes.len() < PNG_SIGNATURE.len() || bytes[..8] != PNG_SIGNATURE {
+        return Err("Invalid PNG file header".to_string());
+    }
+    Ok(bytes)
+}
+
+fn sanitize_png_filename(raw: Option<&str>) -> String {
+    let fallback = format!("pulsehud-{}.png", Local::now().format("%Y-%m-%d_%H-%M-%S"));
+    let Some(name_raw) = raw else {
+        return fallback;
+    };
+    let leaf = name_raw
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .trim();
+    let cleaned: String = leaf
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        .collect();
+    let cleaned = cleaned.trim_matches('.').to_string();
+    if cleaned.is_empty() {
+        return fallback;
+    }
+    if cleaned.to_ascii_lowercase().ends_with(".png") {
+        cleaned
+    } else {
+        format!("{cleaned}.png")
+    }
+}
+
+fn resolve_scr_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("Scr")))
+        .unwrap_or_else(|| resolve_data_dir().join("Scr"))
+}
+
+fn unique_scr_path(scr_dir: &std::path::Path, filename: &str) -> PathBuf {
+    let candidate = scr_dir.join(filename);
+    if !candidate.exists() {
+        return candidate;
+    }
+    let stem = candidate
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("pulsehud");
+    let ts = Local::now().format("%H-%M-%S");
+    let mut path = scr_dir.join(format!("{stem}_{ts}.png"));
+    let mut counter = 1u32;
+    while path.exists() {
+        path = scr_dir.join(format!("{stem}_{ts}_{counter}.png"));
+        counter += 1;
+    }
+    path
 }
 
 fn json_response<T: serde::Serialize>(val: &T, status: u16) -> Response<std::io::Cursor<Vec<u8>>> {
@@ -498,6 +583,61 @@ pub fn spawn_http_server(
                     };
                     let _ = req.respond(json_response(&res, 200));
                 }
+                (&Method::Post, "/api/export/png") => {
+                    let body = read_body(&mut req);
+                    let parsed: ExportPngBody = match serde_json::from_str(&body) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            let _ = req.respond(json_response(
+                                &serde_json::json!({"ok": false, "error": e.to_string()}),
+                                400,
+                            ));
+                            continue;
+                        }
+                    };
+                    let png_bytes = match decode_png_data_url(&parsed.data_url) {
+                        Ok(b) => b,
+                        Err(e) => {
+                            let _ = req.respond(json_response(
+                                &serde_json::json!({"ok": false, "error": e}),
+                                400,
+                            ));
+                            continue;
+                        }
+                    };
+                    let scr_dir = resolve_scr_dir();
+                    if let Err(e) = std::fs::create_dir_all(&scr_dir) {
+                        let _ = req.respond(json_response(
+                            &serde_json::json!({"ok": false, "error": format!("Failed to create Scr folder: {e}")}),
+                            500,
+                        ));
+                        continue;
+                    }
+                    let base_name = sanitize_png_filename(parsed.filename.as_deref());
+                    let target_path = unique_scr_path(&scr_dir, &base_name);
+                    if let Err(e) = std::fs::write(&target_path, &png_bytes) {
+                        let _ = req.respond(json_response(
+                            &serde_json::json!({"ok": false, "error": format!("Failed to write PNG: {e}")}),
+                            500,
+                        ));
+                        continue;
+                    }
+                    let clipboard_ok = copy_png_to_clipboard(&png_bytes).is_ok();
+                    let out_name = target_path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or(&base_name)
+                        .to_string();
+                    let _ = req.respond(json_response(
+                        &serde_json::json!({
+                            "ok": true,
+                            "path": target_path.to_string_lossy(),
+                            "filename": out_name,
+                            "clipboard": clipboard_ok
+                        }),
+                        200,
+                    ));
+                }
                 _ => {
                     let rel = path.trim_start_matches('/');
                     let asset_path = if rel.is_empty() { "index.html" } else { rel };
@@ -519,4 +659,35 @@ pub fn spawn_http_server(
     });
 
     actual_port
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{decode_png_data_url, sanitize_png_filename};
+    use base64::Engine as _;
+
+    #[test]
+    fn decode_png_data_url_accepts_valid_and_rejects_invalid() {
+        let mut raw = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&raw);
+        let data_url = format!("data:image/png;base64,{b64}");
+        let decoded = decode_png_data_url(&data_url).unwrap();
+        assert_eq!(decoded, raw);
+
+        raw[0] = b'X';
+        let bad_url = format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(&raw)
+        );
+        assert!(decode_png_data_url(&bad_url).is_err());
+        assert!(decode_png_data_url("data:image/jpeg;base64,AAAA").is_err());
+    }
+
+    #[test]
+    fn sanitize_png_filename_prevents_traversal() {
+        assert_eq!(sanitize_png_filename(Some("../../evil/card")), "card.png");
+        assert_eq!(sanitize_png_filename(Some("pulsehud-30d.png")), "pulsehud-30d.png");
+        let fallback = sanitize_png_filename(Some("../../../"));
+        assert!(fallback.starts_with("pulsehud-") && fallback.ends_with(".png"));
+    }
 }

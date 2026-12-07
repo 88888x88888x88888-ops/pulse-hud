@@ -80,6 +80,24 @@ const REG_SZ: u32 = 1;
 const ERROR_ALREADY_EXISTS: u32 = 183;
 const UOI_NAME: i32 = 2;
 const ASFW_ANY: u32 = 0xFFFF_FFFF;
+const CF_DIB: u32 = 8;
+const GMEM_MOVEABLE: u32 = 0x0002;
+const BI_RGB: u32 = 0;
+
+#[repr(C)]
+struct BITMAPINFOHEADER {
+    bi_size: u32,
+    bi_width: i32,
+    bi_height: i32,
+    bi_planes: u16,
+    bi_bit_count: u16,
+    bi_compression: u32,
+    bi_size_image: u32,
+    bi_x_pels_per_meter: i32,
+    bi_y_pels_per_meter: i32,
+    bi_clr_used: u32,
+    bi_clr_important: u32,
+}
 
 #[link(name = "user32")]
 extern "system" {
@@ -126,6 +144,11 @@ extern "system" {
         u_timeout: u32,
         lpdw_result: *mut usize,
     ) -> isize;
+    fn OpenClipboard(hwnd_new_owner: isize) -> i32;
+    fn CloseClipboard() -> i32;
+    fn EmptyClipboard() -> i32;
+    fn SetClipboardData(u_format: u32, h_mem: isize) -> isize;
+    fn RegisterClipboardFormatW(lpsz_format: *const u16) -> u32;
 }
 
 #[repr(C)]
@@ -162,6 +185,10 @@ extern "system" {
     fn GetCurrentThreadId() -> u32;
     fn GetModuleHandleW(lp_module_name: *const u16) -> isize;
     fn GetProcAddress(hmodule: isize, lp_proc_name: *const u8) -> *const c_void;
+    fn GlobalAlloc(u_flags: u32, dw_bytes: usize) -> isize;
+    fn GlobalLock(h_mem: isize) -> *mut u8;
+    fn GlobalUnlock(h_mem: isize) -> i32;
+    fn GlobalFree(h_mem: isize) -> isize;
 }
 
 #[link(name = "dwmapi")]
@@ -617,14 +644,144 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
     result
 }
 
+pub fn build_cf_dib_from_rgba(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
+    let hdr_size = mem::size_of::<BITMAPINFOHEADER>();
+    let img_bytes = (width as usize) * (height as usize) * 4;
+    let mut dib = Vec::with_capacity(hdr_size + img_bytes);
+
+    let hdr = BITMAPINFOHEADER {
+        bi_size: hdr_size as u32,
+        bi_width: width as i32,
+        bi_height: height as i32, // positive = bottom-up DIB
+        bi_planes: 1,
+        bi_bit_count: 32,
+        bi_compression: BI_RGB,
+        bi_size_image: img_bytes as u32,
+        bi_x_pels_per_meter: 0,
+        bi_y_pels_per_meter: 0,
+        bi_clr_used: 0,
+        bi_clr_important: 0,
+    };
+    let hdr_slice = unsafe { std::slice::from_raw_parts(&hdr as *const _ as *const u8, hdr_size) };
+    dib.extend_from_slice(hdr_slice);
+
+    let row_bytes = (width as usize) * 4;
+    for dst_y in 0..(height as usize) {
+        let src_y = (height as usize) - 1 - dst_y;
+        let row_start = src_y * row_bytes;
+        for x in 0..(width as usize) {
+            let p = row_start + x * 4;
+            if p + 3 < rgba.len() {
+                dib.push(rgba[p + 2]); // B
+                dib.push(rgba[p + 1]); // G
+                dib.push(rgba[p]);     // R
+                dib.push(rgba[p + 3]); // A
+            } else {
+                dib.extend_from_slice(&[0, 0, 0, 255]);
+            }
+        }
+    }
+    dib
+}
+
+unsafe fn alloc_hglobal(bytes: &[u8]) -> Option<isize> {
+    if bytes.is_empty() {
+        return None;
+    }
+    let h = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
+    if h == 0 {
+        return None;
+    }
+    let p = GlobalLock(h);
+    if p.is_null() {
+        GlobalFree(h);
+        return None;
+    }
+    ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len());
+    GlobalUnlock(h);
+    Some(h)
+}
+
+pub fn copy_png_to_clipboard(png_bytes: &[u8]) -> Result<(), String> {
+    let img = image::load_from_memory_with_format(png_bytes, image::ImageFormat::Png)
+        .map_err(|e| format!("PNG decode failed: {e}"))?
+        .to_rgba8();
+    let (w, h) = (img.width(), img.height());
+    if w == 0 || h == 0 {
+        return Err("Empty PNG image".to_string());
+    }
+    let dib = build_cf_dib_from_rgba(w, h, img.as_raw());
+
+    unsafe {
+        let h_dib = alloc_hglobal(&dib).ok_or_else(|| "GlobalAlloc CF_DIB failed".to_string())?;
+        let h_png = alloc_hglobal(png_bytes);
+
+        let mut opened = false;
+        for attempt in 0..4 {
+            if OpenClipboard(0) != 0 {
+                opened = true;
+                break;
+            }
+            if attempt < 3 {
+                std::thread::sleep(std::time::Duration::from_millis(30));
+            }
+        }
+        if !opened {
+            GlobalFree(h_dib);
+            if let Some(hp) = h_png {
+                GlobalFree(hp);
+            }
+            return Err("OpenClipboard failed".to_string());
+        }
+
+        EmptyClipboard();
+        let res_dib = SetClipboardData(CF_DIB, h_dib);
+        if res_dib == 0 {
+            GlobalFree(h_dib);
+        }
+        if let Some(hp) = h_png {
+            let cf_png = RegisterClipboardFormatW(to_utf16z("PNG").as_ptr());
+            if cf_png != 0 {
+                if SetClipboardData(cf_png, hp) == 0 {
+                    GlobalFree(hp);
+                }
+            } else {
+                GlobalFree(hp);
+            }
+        }
+        CloseClipboard();
+
+        if res_dib == 0 {
+            Err("SetClipboardData(CF_DIB) failed".to_string())
+        } else {
+            Ok(())
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::current_desktop_name;
+    use super::{build_cf_dib_from_rgba, current_desktop_name};
 
     #[test]
     fn current_desktop_name_is_non_empty_lowercase() {
         let name = current_desktop_name();
         assert!(!name.is_empty());
         assert_eq!(name, name.to_ascii_lowercase());
+    }
+
+    #[test]
+    fn build_cf_dib_packs_header_and_bottom_up_bgra() {
+        // 1x2 RGBA: top row red (255,0,0,255), bottom row blue (0,0,255,255)
+        let rgba = [255, 0, 0, 255, 0, 0, 255, 255];
+        let dib = build_cf_dib_from_rgba(1, 2, &rgba);
+        assert_eq!(dib.len(), 40 + 8);
+        assert_eq!(u32::from_le_bytes(dib[0..4].try_into().unwrap()), 40);
+        assert_eq!(i32::from_le_bytes(dib[4..8].try_into().unwrap()), 1);
+        assert_eq!(i32::from_le_bytes(dib[8..12].try_into().unwrap()), 2);
+        // First DIB row must be bottom row (blue RGBA -> BGRA = [255,0,0,255])
+        assert_eq!(&dib[40..44], &[255, 0, 0, 255]);
+        // Second DIB row must be top row (red RGBA -> BGRA = [0,0,255,255])
+        assert_eq!(&dib[44..48], &[0, 0, 255, 255]);
     }
 }

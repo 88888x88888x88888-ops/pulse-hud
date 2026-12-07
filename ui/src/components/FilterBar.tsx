@@ -1,4 +1,4 @@
-import { Camera, LayoutGrid, Lock } from 'lucide-react';
+import { Camera, Check, LayoutGrid, Lock } from 'lucide-react';
 import { COPY } from '../lib/i18n';
 import type { Lang, Period, ViewMode } from '../types';
 
@@ -11,6 +11,7 @@ interface FilterBarProps {
   demoMode: boolean;
   githubUsername: string;
   layoutEditing: boolean;
+  exportStatus?: 'idle' | 'saving' | 'saved' | 'error';
   onChangePeriod: (p: Period) => void;
   onChangeRepo: (repo: string) => void;
   onChangeView: (v: ViewMode) => void;
@@ -30,6 +31,7 @@ export function FilterBar({
   demoMode,
   githubUsername,
   layoutEditing,
+  exportStatus = 'idle',
   onChangePeriod,
   onChangeRepo,
   onChangeView,
@@ -101,10 +103,24 @@ export function FilterBar({
           <button
             type="button"
             onClick={onExportPng}
-            className="h-[34px] px-3.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-xs font-medium text-[#F4F7FB] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+            disabled={exportStatus === 'saving'}
+            className={`h-[34px] px-3.5 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+              exportStatus === 'saved'
+                ? 'bg-emerald-400/15 border-emerald-400/50 text-emerald-300'
+                : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/12 text-[#F4F7FB]'
+            } ${exportStatus === 'saving' ? 'opacity-70 cursor-wait' : ''}`}
           >
-            <Camera className="w-3.5 h-3.5 text-[#5EEAD4]" />
-            {t.exportPng}
+            {exportStatus === 'saved' ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-300" />
+                {t.exportSaved}
+              </>
+            ) : (
+              <>
+                <Camera className="w-3.5 h-3.5 text-[#5EEAD4]" />
+                {exportStatus === 'saving' ? t.exportSaving : t.exportPng}
+              </>
+            )}
           </button>
         </div>
       </div>
