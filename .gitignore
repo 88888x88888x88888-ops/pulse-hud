@@ -1,0 +1,10 @@
+/target/
+/ui/node_modules/
+/ui/dist/
+/dist/
+config.json
+data/
+*.db
+*.sqlite
+*.log
+.env

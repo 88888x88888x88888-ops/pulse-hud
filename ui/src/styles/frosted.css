@@ -1,0 +1,185 @@
+:root {
+  color-scheme: dark;
+  --ph-canvas: rgba(9, 15, 26, 0.42);
+  --ph-canvas-browser: radial-gradient(120% 90% at 15% 0%, #0f1d33 0%, #09101d 48%, #060a13 100%);
+  --ph-glass: rgba(13, 21, 35, 0.68);
+  --ph-glass-hover: rgba(20, 31, 50, 0.78);
+  --ph-glass-strong: rgba(14, 22, 37, 0.90);
+  --ph-border: rgba(255, 255, 255, 0.11);
+  --ph-border-strong: rgba(255, 255, 255, 0.18);
+  --ph-divider: rgba(255, 255, 255, 0.08);
+  --ph-rim-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+
+  --ph-text-title: #ffffff;
+  --ph-text-primary: #f4f7fb;
+  --ph-text-secondary: #d6dfec;
+  --ph-text-eyebrow: #b4c2d6;
+  --ph-text-muted: #96a6bd;
+
+  --ph-mint: #5eead4;
+  --ph-sky: #38bdf8;
+  --ph-amber: #f6ad55;
+  --ph-violet: #a78bfa;
+  --ph-emerald: #34d399;
+  --ph-rose: #fb7185;
+
+  --ph-pill-active-bg: #f1f5f9;
+  --ph-pill-active-text: #0b101a;
+  --ph-pill-track: rgba(255, 255, 255, 0.06);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--ph-text-primary);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.ph-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--ph-canvas);
+  backdrop-filter: blur(28px) saturate(135%);
+  -webkit-backdrop-filter: blur(28px) saturate(135%);
+  border: 1px solid var(--ph-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.ph-shell--edge {
+  border-radius: 0;
+  border-color: transparent;
+}
+
+.ph-shell--browser {
+  background: var(--ph-canvas-browser);
+  border-radius: 0;
+  border-color: transparent;
+}
+
+.ph-card {
+  background: var(--ph-glass);
+  backdrop-filter: blur(22px) saturate(130%);
+  -webkit-backdrop-filter: blur(22px) saturate(130%);
+  border: 1px solid var(--ph-border);
+  box-shadow: var(--ph-rim-highlight), 0 12px 32px rgba(0, 0, 0, 0.24);
+  border-radius: 20px;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.ph-card:hover {
+  border-color: var(--ph-border-strong);
+}
+
+.ph-pill-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9999px;
+  background: var(--ph-pill-track);
+  border: 1px solid var(--ph-border);
+}
+
+.ph-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--ph-text-secondary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, transform 120ms ease;
+}
+
+.ph-pill-btn:hover {
+  color: var(--ph-text-title);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.ph-pill-btn:active {
+  transform: scale(0.97);
+}
+
+.ph-pill-btn[data-active="true"] {
+  background: var(--ph-pill-active-bg);
+  color: var(--ph-pill-active-text);
+  font-weight: 600;
+}
+
+.ph-tabular {
+  font-family: "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.ph-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+.ph-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ph-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 9999px;
+}
+
+.ph-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+/* Custom mint timeline scrubber matching visual craft target */
+.ph-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+  outline: none;
+  cursor: pointer;
+}
+
+.ph-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 3px solid var(--ph-mint);
+  box-shadow: 0 0 12px rgba(94, 234, 212, 0.55);
+  cursor: pointer;
+  transition: transform 140ms ease;
+}
+
+.ph-range::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+}
