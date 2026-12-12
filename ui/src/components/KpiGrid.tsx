@@ -79,19 +79,12 @@ export function KpiGrid({ lang, kpis, compact = false }: KpiGridProps) {
         suffix: '%',
         isDecimal: true,
       },
-      {
-        key: 'yoomoney',
-        label: t.kpi.yoomoney,
-        color: '#34D399',
-        metric: kpis.yoomoney,
-        suffix: ' ₽',
-      },
     ],
     [kpis, t],
   );
 
   return (
-    <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+    <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
       {cards.map((card) => {
         const delta = card.metric.delta_pct;
         const hasPositive = delta !== null && delta >= 0;

@@ -7,7 +7,6 @@ use crate::threads::{normalize_extension_ingest, ExtensionIngestPayload};
 use crate::tray::AppEvent;
 use crate::updater::{apply_update, check_latest_release, unix_now_secs};
 use crate::win32::{copy_png_to_clipboard, list_monitors, set_autostart};
-use crate::yoomoney::exchange_oauth_code;
 use base64::Engine as _;
 use chrono::{Local, Utc};
 use rust_embed::Embed;
@@ -48,12 +47,6 @@ struct ConfigPatch {
     threads_user_id: Option<String>,
     threads_token: Option<String>,
     threads_interval_mins: Option<u64>,
-    yoomoney_mode: Option<String>,
-    yoomoney_token: Option<String>,
-    yoomoney_label: Option<String>,
-    yoomoney_fundraise_url: Option<String>,
-    yoomoney_interval_mins: Option<u64>,
-    yoomoney_notify_tray: Option<bool>,
     votby_profile: Option<String>,
     votby_interval_mins: Option<u64>,
     autoposter_dir: Option<String>,
@@ -68,15 +61,6 @@ struct WindowActionBody {
     monitor_id: Option<usize>,
     value: Option<bool>,
     url: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct YooMoneyOAuthExchangeBody {
-    client_id: String,
-    #[serde(default)]
-    client_secret: String,
-    redirect_uri: String,
-    code_or_url: String,
 }
 
 #[derive(Deserialize)]
@@ -392,14 +376,6 @@ pub fn spawn_http_server(
                             if !v.trim().is_empty() { cfg.threads_token = v; }
                         }
                         if let Some(v) = patch.threads_interval_mins { cfg.threads_interval_mins = v.max(1); }
-                        if let Some(v) = patch.yoomoney_mode { cfg.yoomoney_mode = v; }
-                        if let Some(v) = patch.yoomoney_token {
-                            if !v.trim().is_empty() { cfg.yoomoney_token = v; }
-                        }
-                        if let Some(v) = patch.yoomoney_label { cfg.yoomoney_label = v; }
-                        if let Some(v) = patch.yoomoney_fundraise_url { cfg.yoomoney_fundraise_url = v; }
-                        if let Some(v) = patch.yoomoney_interval_mins { cfg.yoomoney_interval_mins = v.max(1); }
-                        if let Some(v) = patch.yoomoney_notify_tray { cfg.yoomoney_notify_tray = v; }
                         if let Some(v) = patch.votby_profile {
                             if v != cfg.votby_profile { trigger_vb = true; }
                             cfg.votby_profile = v;
@@ -452,7 +428,6 @@ pub fn spawn_http_server(
                     let target = match parsed.source.as_deref() {
                         Some("github") => RefreshTarget::GitHub,
                         Some("threads") => RefreshTarget::Threads,
-                        Some("yoomoney") => RefreshTarget::YooMoney,
                         Some("votby") => RefreshTarget::Votby,
                         Some("autoposter") => RefreshTarget::Autoposter,
                         _ => RefreshTarget::All,
@@ -551,49 +526,6 @@ pub fn spawn_http_server(
                         }
                     }
                     let _ = req.respond(json_response(&serde_json::json!({ "ok": true }), 200));
-                }
-                (&Method::Post, "/api/yoomoney/oauth/exchange") => {
-                    let body = read_body(&mut req);
-                    let parsed: YooMoneyOAuthExchangeBody = match serde_json::from_str(&body) {
-                        Ok(v) => v,
-                        Err(e) => {
-                            let _ = req.respond(json_response(
-                                &serde_json::json!({"ok": false, "message": e.to_string()}),
-                                400,
-                            ));
-                            continue;
-                        }
-                    };
-                    let is_ru = cfg_lock.read().map(|c| c.lang == "ru").unwrap_or(true);
-                    match exchange_oauth_code(
-                        &parsed.client_id,
-                        &parsed.client_secret,
-                        &parsed.redirect_uri,
-                        &parsed.code_or_url,
-                    ) {
-                        Ok(token) => {
-                            if let Ok(mut cfg) = cfg_lock.write() {
-                                cfg.yoomoney_token = token;
-                                let _ = save_config(&cfg_path, &cfg);
-                            }
-                            let _ = refresh_tx.send(RefreshTarget::YooMoney);
-                            let msg = if is_ru {
-                                "OAuth-токен ЮMoney получен и сохранён!"
-                            } else {
-                                "YooMoney OAuth token saved!"
-                            };
-                            let _ = req.respond(json_response(
-                                &serde_json::json!({ "ok": true, "message": msg }),
-                                200,
-                            ));
-                        }
-                        Err(err) => {
-                            let _ = req.respond(json_response(
-                                &serde_json::json!({ "ok": false, "message": err }),
-                                400,
-                            ));
-                        }
-                    }
                 }
                 (&Method::Post, "/api/updater/check") => {
                     let is_ru = cfg_lock.read().map(|c| c.lang == "ru").unwrap_or(true);

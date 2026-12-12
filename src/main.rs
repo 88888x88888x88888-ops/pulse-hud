@@ -11,7 +11,6 @@ mod tray;
 mod updater;
 mod votby;
 mod win32;
-mod yoomoney;
 
 use crate::config::{load_config, resolve_data_dir, save_config};
 use crate::poller::{spawn_poller, RefreshTarget};

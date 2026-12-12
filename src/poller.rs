@@ -3,13 +3,12 @@ use crate::config::{save_config, AppConfig};
 use crate::github::{fetch_github_snapshot, resolve_github_token};
 use crate::store::{
     merge_autoposter_snapshot, merge_github_snapshot, merge_threads_snapshot, merge_votby_snapshot,
-    merge_yoomoney_snapshot, save_history, SnapshotHistory,
+    save_history, SnapshotHistory,
 };
 use crate::threads::fetch_threads_api;
 use crate::tray::show_tray_balloon;
 use crate::updater::{check_latest_release, has_wired_ethernet, should_run_weekly_check, unix_now_secs};
 use crate::votby::fetch_votby_snapshot;
-use crate::yoomoney::fetch_yoomoney;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::sync::mpsc::Receiver;
@@ -20,7 +19,6 @@ pub enum RefreshTarget {
     All,
     GitHub,
     Threads,
-    YooMoney,
     Votby,
     Autoposter,
 }
@@ -36,7 +34,6 @@ pub fn spawn_poller(
         let start_time = Instant::now();
         let mut last_gh = Instant::now() - Duration::from_secs(3600);
         let mut last_th = Instant::now() - Duration::from_secs(3600);
-        let mut last_ym = Instant::now() - Duration::from_secs(3600);
         let mut last_vb = Instant::now() - Duration::from_secs(3600);
         let mut last_ap = Instant::now() - Duration::from_secs(3600);
         let mut last_upd_probe = Instant::now() - Duration::from_secs(21_600);
@@ -60,8 +57,6 @@ pub fn spawn_poller(
                 || last_gh.elapsed() >= Duration::from_secs(gh_mins * 60);
             let do_th = matches!(manual, Some(RefreshTarget::All | RefreshTarget::Threads))
                 || last_th.elapsed() >= Duration::from_secs(cfg.threads_interval_mins.max(1) * 60);
-            let do_ym = matches!(manual, Some(RefreshTarget::All | RefreshTarget::YooMoney))
-                || last_ym.elapsed() >= Duration::from_secs(cfg.yoomoney_interval_mins.max(1) * 60);
             let do_vb = matches!(manual, Some(RefreshTarget::All | RefreshTarget::Votby))
                 || last_vb.elapsed() >= Duration::from_secs(cfg.votby_interval_mins.max(1) * 60);
             let do_ap = matches!(manual, Some(RefreshTarget::All | RefreshTarget::Autoposter))
@@ -86,36 +81,6 @@ pub fn spawn_poller(
                         merge_threads_snapshot(&mut h, handle, followers, posts, status);
                         changed = true;
                     }
-                }
-            }
-
-            if do_ym {
-                last_ym = Instant::now();
-                let (ops, fundraise, status) = fetch_yoomoney(&cfg);
-                let arrived = if let Ok(mut h) = hist_lock.write() {
-                    changed = true;
-                    merge_yoomoney_snapshot(&mut h, ops, fundraise, status)
-                } else {
-                    Vec::new()
-                };
-
-                if cfg.yoomoney_notify_tray && !arrived.is_empty() {
-                    let sum: f64 = arrived.iter().map(|d| d.amount).sum();
-                    let note = arrived
-                        .first()
-                        .map(|d| d.message.clone())
-                        .unwrap_or_default();
-                    let title = if cfg.lang == "ru" {
-                        format!("Новый донат ЮMoney: +{} ₽", sum.round() as i64)
-                    } else {
-                        format!("New YooMoney Tip: +{} RUB", sum.round() as i64)
-                    };
-                    let body = if note.is_empty() {
-                        format!("PulseHUD ({})", arrived.len())
-                    } else {
-                        note
-                    };
-                    show_tray_balloon(&title, &body);
                 }
             }
 

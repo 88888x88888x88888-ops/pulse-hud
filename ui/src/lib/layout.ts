@@ -28,10 +28,9 @@ export const DEFAULT_ANALYTICS_LAYOUT: GridItemLayout[] = [
   { id: 'trend', x: 0, y: 0, w: 8, h: 11, minW: 5, minH: 7 },
   { id: 'donut', x: 8, y: 0, w: 8, h: 11, minW: 5, minH: 7 },
   { id: 'votby', x: 16, y: 0, w: 8, h: 11, minW: 5, minH: 7 },
-  { id: 'releases', x: 0, y: 11, w: 9, h: 12, minW: 5, minH: 7 },
-  { id: 'threads', x: 9, y: 11, w: 8, h: 12, minW: 5, minH: 7 },
-  { id: 'donations', x: 17, y: 11, w: 7, h: 12, minW: 5, minH: 7 },
-  { id: 'autoposter', x: 0, y: 23, w: 12, h: 11, minW: 6, minH: 7 },
+  { id: 'releases', x: 0, y: 11, w: 8, h: 12, minW: 5, minH: 7 },
+  { id: 'threads', x: 8, y: 11, w: 8, h: 12, minW: 5, minH: 7 },
+  { id: 'autoposter', x: 16, y: 11, w: 8, h: 12, minW: 5, minH: 7 },
 ];
 
 export function clampLayoutItem(

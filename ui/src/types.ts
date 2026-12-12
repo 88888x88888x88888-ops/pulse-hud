@@ -72,17 +72,6 @@ export interface BestHourSlot {
   confidence: 'high' | 'medium' | 'low';
 }
 
-export interface DonationRecord {
-  operation_id: string;
-  amount: number;
-  currency: string;
-  datetime: string;
-  title: string;
-  message: string;
-  label: string;
-  is_new?: boolean;
-}
-
 export interface VotbyIdeaRecord {
   id: string;
   url: string;
@@ -121,17 +110,6 @@ export interface VotbySummary {
   ready_to_invest: number;
 }
 
-export interface FundraiseProgress {
-  url: string;
-  collected: number | null;
-  goal: number | null;
-  currency: string;
-  supporters: number | null;
-  status: 'ok' | 'counter_hidden' | 'not_configured' | 'error';
-  checked_at: string;
-  error?: string;
-}
-
 export interface DailyPoint {
   date: string;
   github_downloads: number;
@@ -139,8 +117,6 @@ export interface DailyPoint {
   github_uniques: number;
   threads_views: number;
   threads_posts: number;
-  yoomoney_amount: number;
-  yoomoney_count: number;
   release_events: string[];
   thread_events: string[];
   repo_downloads?: Record<string, number>;
@@ -213,7 +189,6 @@ export interface DashboardResponse {
     stars: KpiMetric;
     threads_views: KpiMetric;
     threads_eng: KpiMetric;
-    yoomoney: KpiMetric;
   };
   series: DailyPoint[];
   median_downloads_or_views: number;
@@ -228,15 +203,12 @@ export interface DashboardResponse {
   };
   threads_posts: ThreadsPostItem[];
   best_hours: BestHourSlot[];
-  donations: DonationRecord[];
-  fundraise: FundraiseProgress;
   votby_ideas: VotbyIdeaRecord[];
   votby_summary: VotbySummary;
   autoposter?: AutoposterSummary;
   sources: {
     github: SourceStatus;
     threads: SourceStatus;
-    yoomoney: SourceStatus;
     votby?: SourceStatus;
     autoposter?: SourceStatus;
   };
@@ -270,12 +242,6 @@ export interface AppConfigDto {
   has_threads_token: boolean;
   extension_token: string;
   threads_interval_mins: number;
-  yoomoney_mode: 'oauth' | 'fundraise' | 'both';
-  has_yoomoney_token: boolean;
-  yoomoney_label: string;
-  yoomoney_fundraise_url: string;
-  yoomoney_interval_mins: number;
-  yoomoney_notify_tray: boolean;
   votby_profile: string;
   votby_interval_mins: number;
   autoposter_dir?: string;

@@ -27,7 +27,6 @@ interface TitlebarProps {
   sources?: {
     github: SourceStatus;
     threads: SourceStatus;
-    yoomoney: SourceStatus;
     votby?: SourceStatus;
     autoposter?: SourceStatus;
   };
@@ -134,15 +133,6 @@ export function Titlebar({
           >
             <span className={`w-1.5 h-1.5 rounded-full ${dotColor(sources?.threads)}`} />
             Threads
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenSettings('yoomoney')}
-            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 whitespace-nowrap cursor-pointer transition-colors"
-            title={sources?.yoomoney.message ?? 'YooMoney'}
-          >
-            <span className={`w-1.5 h-1.5 rounded-full ${dotColor(sources?.yoomoney)}`} />
-            ЮMoney
           </button>
           <button
             type="button"

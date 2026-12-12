@@ -9,7 +9,6 @@ import {
   ExternalLink,
   FolderOpen,
   Github,
-  HeartHandshake,
   Info,
   Lightbulb,
   MessageSquare,
@@ -32,7 +31,7 @@ interface SettingsDialogProps {
   onSaveConfig: (patch: Record<string, unknown>) => Promise<AppConfigDto>;
 }
 
-type TabId = 'general' | 'github' | 'threads' | 'yoomoney' | 'votby' | 'autoposter' | 'updates' | 'about';
+type TabId = 'general' | 'github' | 'threads' | 'votby' | 'autoposter' | 'updates' | 'about';
 
 function ToggleRow({
   label,
@@ -98,26 +97,12 @@ export function SettingsDialog({
   const [threadsToken, setThreadsToken] = useState('');
   const [threadsInterval, setThreadsInterval] = useState(15);
 
-  const [ymMode, setYmMode] = useState<'oauth' | 'fundraise' | 'both'>('both');
-  const [ymToken, setYmToken] = useState('');
-  const [ymLabel, setYmLabel] = useState('');
-  const [ymFundraiseUrl, setYmFundraiseUrl] = useState('');
-  const [ymInterval, setYmInterval] = useState(3);
-  const [ymNotify, setYmNotify] = useState(true);
-
   const [votbyProfile, setVotbyProfile] = useState('');
   const [votbyInterval, setVotbyInterval] = useState(15);
 
   const [apRepo, setApRepo] = useState('');
   const [apDir, setApDir] = useState('');
   const [apInterval, setApInterval] = useState(5);
-
-  // YooMoney OAuth token wizard state (kept strictly local in UI until exchanged)
-  const [ymClientId, setYmClientId] = useState('');
-  const [ymClientSecret, setYmClientSecret] = useState('');
-  const [ymRedirectUri, setYmRedirectUri] = useState('');
-  const [ymAuthCodeOrUrl, setYmAuthCodeOrUrl] = useState('');
-  const [ymWizardStatus, setYmWizardStatus] = useState<{ ok?: boolean; msg?: string; busy?: boolean }>({});
 
   const [updateInfo, setUpdateInfo] = useState<{
     checking: boolean;
@@ -152,13 +137,6 @@ export function SettingsDialog({
     setThreadsToken('');
     setThreadsInterval(config.threads_interval_mins);
 
-    setYmMode(config.yoomoney_mode);
-    setYmToken('');
-    setYmLabel(config.yoomoney_label);
-    setYmFundraiseUrl(config.yoomoney_fundraise_url);
-    setYmInterval(config.yoomoney_interval_mins);
-    setYmNotify(config.yoomoney_notify_tray);
-
     setVotbyProfile(config.votby_profile || '');
     setVotbyInterval(config.votby_interval_mins || 15);
 
@@ -185,11 +163,6 @@ export function SettingsDialog({
         threads_mode: threadsMode,
         threads_user_id: threadsUserId.trim(),
         threads_interval_mins: Math.max(1, Number(threadsInterval) || 15),
-        yoomoney_mode: ymMode,
-        yoomoney_label: ymLabel.trim(),
-        yoomoney_fundraise_url: ymFundraiseUrl.trim(),
-        yoomoney_interval_mins: Math.max(1, Number(ymInterval) || 3),
-        yoomoney_notify_tray: ymNotify,
         votby_profile: votbyProfile.trim(),
         votby_interval_mins: Math.max(1, Number(votbyInterval) || 15),
         autoposter_repo: apRepo.trim(),
@@ -198,60 +171,12 @@ export function SettingsDialog({
       };
       if (ghToken.trim()) patch.github_token = ghToken.trim();
       if (threadsToken.trim()) patch.threads_token = threadsToken.trim();
-      if (ymToken.trim()) patch.yoomoney_token = ymToken.trim();
 
       await onSaveConfig(patch);
       setSavedToast(true);
       setTimeout(() => setSavedToast(false), 1800);
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleOpenYooMoneyAuth = () => {
-    const cid = ymClientId.trim();
-    const redir = ymRedirectUri.trim();
-    if (!cid || !redir.startsWith('https://')) {
-      setYmWizardStatus({ ok: false, msg: t.settings.ymWizardNeedFields });
-      return;
-    }
-    const authUrl =
-      'https://yoomoney.ru/oauth/authorize?' +
-      new URLSearchParams({
-        client_id: cid,
-        response_type: 'code',
-        redirect_uri: redir,
-        scope: 'account-info operation-history operation-details',
-      }).toString();
-    setYmWizardStatus({});
-    void postWindowAction('open_url', { url: authUrl });
-  };
-
-  const handleExchangeYooMoneyCode = async () => {
-    setYmWizardStatus({ busy: true });
-    try {
-      const res = await fetch('/api/yoomoney/oauth/exchange', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          client_id: ymClientId.trim(),
-          client_secret: ymClientSecret.trim(),
-          redirect_uri: ymRedirectUri.trim(),
-          code_or_url: ymAuthCodeOrUrl.trim(),
-        }),
-      });
-      const json = await res.json();
-      setYmWizardStatus({ ok: Boolean(json.ok), msg: json.message || 'Done', busy: false });
-      if (json.ok) {
-        setYmAuthCodeOrUrl('');
-        await onSaveConfig({});
-      }
-    } catch (e) {
-      setYmWizardStatus({
-        ok: false,
-        msg: e instanceof Error ? e.message : 'Exchange failed',
-        busy: false,
-      });
     }
   };
 
@@ -290,7 +215,6 @@ export function SettingsDialog({
     { id: 'general', label: t.settings.tabs.general, icon: <Monitor className="w-4 h-4" /> },
     { id: 'github', label: t.settings.tabs.github, icon: <Github className="w-4 h-4" /> },
     { id: 'threads', label: t.settings.tabs.threads, icon: <MessageSquare className="w-4 h-4" /> },
-    { id: 'yoomoney', label: t.settings.tabs.yoomoney, icon: <HeartHandshake className="w-4 h-4" /> },
     { id: 'votby', label: t.settings.tabs.votby, icon: <Lightbulb className="w-4 h-4" /> },
     { id: 'autoposter', label: t.settings.tabs.autoposter, icon: <CalendarClock className="w-4 h-4" /> },
     { id: 'updates', label: t.settings.tabs.updates, icon: <RefreshCw className="w-4 h-4" /> },
@@ -605,177 +529,6 @@ export function SettingsDialog({
                 </div>
               )}
 
-              {tab === 'yoomoney' && (
-                <div className="flex flex-col gap-3.5">
-                  <div>
-                    <div className="text-xs font-medium text-[#D6DFEC] mb-1.5">
-                      {t.settings.ymModeLabel}
-                    </div>
-                    <div className="ph-pill-track">
-                      {(['oauth', 'fundraise', 'both'] as const).map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          data-active={ymMode === m}
-                          onClick={() => setYmMode(m)}
-                          className="ph-pill-btn"
-                        >
-                          {m === 'oauth'
-                            ? 'OAuth API'
-                            : m === 'fundraise'
-                              ? lang === 'ru'
-                                ? 'Страница сбора'
-                                : 'Fundraise Page'
-                              : lang === 'ru'
-                                ? 'Оба'
-                                : 'Both'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#D6DFEC] mb-1.5">
-                      {t.settings.ymTokenLabel}{' '}
-                      {config?.has_yoomoney_token ? (
-                        <span className="text-emerald-400 text-[11px] ml-1">(Saved)</span>
-                      ) : null}
-                    </label>
-                    <input
-                      type="password"
-                      value={ymToken}
-                      onChange={(e) => setYmToken(e.target.value)}
-                      placeholder={config?.has_yoomoney_token ? '•••••••• (saved)' : '41001...'}
-                      className={inputCls}
-                    />
-                  </div>
-
-                  {/* Built-in OAuth Token Wizard */}
-                  <div className="rounded-xl border border-[#34D399]/25 bg-[#34D399]/[0.05] p-3.5 flex flex-col gap-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-white">{t.settings.ymWizardTitle}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void postWindowAction('open_url', { url: 'https://yoomoney.ru/myservices/new' })
-                        }
-                        className="text-[11px] text-[#34D399] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        myservices/new
-                        <ExternalLink className="w-3 h-3" />
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-[#B4C2D6] leading-relaxed">{t.settings.ymWizardHint}</p>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input
-                        value={ymClientId}
-                        onChange={(e) => setYmClientId(e.target.value)}
-                        placeholder={t.settings.ymClientIdLabel}
-                        className={inputCls}
-                      />
-                      <input
-                        type="password"
-                        value={ymClientSecret}
-                        onChange={(e) => setYmClientSecret(e.target.value)}
-                        placeholder={t.settings.ymClientSecretLabel}
-                        className={inputCls}
-                      />
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <input
-                        value={ymRedirectUri}
-                        onChange={(e) => setYmRedirectUri(e.target.value)}
-                        placeholder={`${t.settings.ymRedirectUriLabel} (https://...)`}
-                        className={inputCls}
-                      />
-                      <button
-                        type="button"
-                        onClick={handleOpenYooMoneyAuth}
-                        className="h-9 px-3.5 rounded-xl bg-[#34D399] hover:bg-[#28c088] text-[#051a12] font-semibold text-xs whitespace-nowrap cursor-pointer shrink-0 inline-flex items-center gap-1.5"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        {t.settings.ymOpenAuthBtn}
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <input
-                        value={ymAuthCodeOrUrl}
-                        onChange={(e) => setYmAuthCodeOrUrl(e.target.value)}
-                        placeholder={t.settings.ymCodeInputLabel}
-                        className={inputCls}
-                      />
-                      <button
-                        type="button"
-                        disabled={ymWizardStatus.busy || !ymAuthCodeOrUrl.trim()}
-                        onClick={() => void handleExchangeYooMoneyCode()}
-                        className="h-9 px-3.5 rounded-xl bg-white/12 hover:bg-white/20 disabled:opacity-50 text-white font-semibold text-xs whitespace-nowrap cursor-pointer shrink-0"
-                      >
-                        {t.settings.ymExchangeBtn}
-                      </button>
-                    </div>
-
-                    {ymWizardStatus.msg && (
-                      <div
-                        className={`text-[11px] ${ymWizardStatus.ok ? 'text-emerald-300' : 'text-rose-300'
-                          }`}
-                      >
-                        {ymWizardStatus.msg}
-                      </div>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#D6DFEC] mb-1.5">
-                      {t.settings.ymLabelFilter}
-                    </label>
-                    <input
-                      value={ymLabel}
-                      onChange={(e) => setYmLabel(e.target.value)}
-                      placeholder="optional label"
-                      className={inputCls}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#D6DFEC] mb-1.5">
-                      {t.settings.ymFundraiseUrlLabel}
-                    </label>
-                    <input
-                      value={ymFundraiseUrl}
-                      onChange={(e) => setYmFundraiseUrl(e.target.value)}
-                      placeholder="https://yoomoney.ru/fundraise/..."
-                      className={inputCls}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <label className="block text-xs font-medium text-[#D6DFEC] mb-1">
-                        {t.settings.ymIntervalLabel}
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={1440}
-                        value={ymInterval}
-                        onChange={(e) => setYmInterval(Number(e.target.value))}
-                        className={`${inputCls} w-28`}
-                      />
-                    </div>
-                    <div className="flex-1">
-                      <ToggleRow
-                        label={t.settings.ymNotifyLabel}
-                        checked={ymNotify}
-                        onCheckedChange={setYmNotify}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
               {tab === 'votby' && (
                 <div className="flex flex-col gap-4">
                   <div>
@@ -927,18 +680,6 @@ export function SettingsDialog({
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       {t.settings.catalogLink} (apps-catalog)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void postWindowAction('open_url', {
-                          url: 'https://yoomoney.ru/fundraise/1LP6PQKIMJN.261125',
-                        })
-                      }
-                      className="text-left text-[#34D399] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <HeartHandshake className="w-3.5 h-3.5" />
-                      {t.settings.donateLink}
                     </button>
                   </div>
                 </div>

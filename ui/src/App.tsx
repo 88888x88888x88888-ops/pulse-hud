@@ -10,7 +10,6 @@ import { ModularGrid, type ModularModuleItem } from './components/ModularGrid';
 import { RepoDonutCard } from './components/RepoDonutCard';
 import { ReleasesCard } from './components/ReleasesCard';
 import { ThreadsCard } from './components/ThreadsCard';
-import { DonationsCard } from './components/DonationsCard';
 import { VotbyCard } from './components/VotbyCard';
 import { AutoposterCard } from './components/AutoposterCard';
 import { HudView } from './components/HudView';
@@ -358,7 +357,6 @@ export function App() {
   const latestSyncIso =
     data?.sources.github.last_sync_at ||
     data?.sources.threads.last_sync_at ||
-    data?.sources.yoomoney.last_sync_at ||
     data?.sources.votby?.last_sync_at ||
     data?.sources.autoposter?.last_sync_at ||
     data?.generated_at ||
@@ -574,19 +572,6 @@ export function App() {
                               setSettingsTab('threads');
                               setSettingsOpen(true);
                             }}
-                          />
-                        ),
-                      },
-                      {
-                        id: 'donations',
-                        title: t.modules.donations,
-                        render: () => (
-                          <DonationsCard
-                            lang={lang}
-                            donations={data.donations}
-                            fundraise={data.fundraise}
-                            checking={manualRefreshing}
-                            onCheckNow={() => void triggerManualRefresh('yoomoney')}
                           />
                         ),
                       },

@@ -77,46 +77,6 @@ pub struct ThreadsDailyBucket {
     pub followers: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct DonationRecord {
-    pub operation_id: String,
-    pub amount: f64,
-    pub currency: String,
-    pub datetime: String,
-    pub title: String,
-    pub message: String,
-    pub label: String,
-    #[serde(default)]
-    pub is_new: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FundraiseProgress {
-    pub url: String,
-    pub collected: Option<f64>,
-    pub goal: Option<f64>,
-    pub currency: String,
-    pub supporters: Option<u64>,
-    pub status: String,
-    pub checked_at: String,
-    pub error: Option<String>,
-}
-
-impl Default for FundraiseProgress {
-    fn default() -> Self {
-        Self {
-            url: String::new(),
-            collected: None,
-            goal: None,
-            currency: "RUB".to_string(),
-            supporters: None,
-            status: "not_configured".to_string(),
-            checked_at: String::new(),
-            error: None,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SourceStatus {
     pub state: String,
@@ -222,7 +182,6 @@ pub struct AutoposterSummary {
 pub struct SourcesMap {
     pub github: SourceStatus,
     pub threads: SourceStatus,
-    pub yoomoney: SourceStatus,
     #[serde(default)]
     pub votby: SourceStatus,
     #[serde(default)]
@@ -238,8 +197,6 @@ pub struct SnapshotHistory {
     pub threads_followers: u64,
     pub threads_posts: HashMap<String, ThreadsPostRecord>,
     pub threads_daily: BTreeMap<String, ThreadsDailyBucket>,
-    pub donations: HashMap<String, DonationRecord>,
-    pub fundraise: FundraiseProgress,
     pub sources: SourcesMap,
     #[serde(default)]
     pub votby_ideas: Vec<VotbyIdeaRecord>,
@@ -266,7 +223,6 @@ pub struct KpiSetDto {
     pub stars: KpiMetricDto,
     pub threads_views: KpiMetricDto,
     pub threads_eng: KpiMetricDto,
-    pub yoomoney: KpiMetricDto,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -277,8 +233,6 @@ pub struct DailyPointDto {
     pub github_uniques: u64,
     pub threads_views: u64,
     pub threads_posts: u64,
-    pub yoomoney_amount: f64,
-    pub yoomoney_count: u64,
     pub release_events: Vec<String>,
     pub thread_events: Vec<String>,
     pub repo_downloads: BTreeMap<String, u64>,
@@ -335,8 +289,6 @@ pub struct DashboardDto {
     pub threads_profile: ThreadsProfileDto,
     pub threads_posts: Vec<ThreadsPostDto>,
     pub best_hours: Vec<BestHourDto>,
-    pub donations: Vec<DonationRecord>,
-    pub fundraise: FundraiseProgress,
     pub votby_ideas: Vec<VotbyIdeaRecord>,
     pub votby_summary: VotbySummary,
     pub autoposter: AutoposterSummary,
@@ -465,33 +417,6 @@ pub fn merge_threads_snapshot(
 
     hist.sources.threads = status;
     hist.revision = hist.revision.saturating_add(1);
-}
-
-pub fn merge_yoomoney_snapshot(
-    hist: &mut SnapshotHistory,
-    incoming: Vec<DonationRecord>,
-    fundraise: Option<FundraiseProgress>,
-    status: SourceStatus,
-) -> Vec<DonationRecord> {
-    let mut newly_arrived = Vec::new();
-    let had_existing = !hist.donations.is_empty();
-
-    for mut rec in incoming {
-        if !hist.donations.contains_key(&rec.operation_id) {
-            if had_existing {
-                rec.is_new = true;
-                newly_arrived.push(rec.clone());
-            }
-            hist.donations.insert(rec.operation_id.clone(), rec);
-        }
-    }
-
-    if let Some(fr) = fundraise {
-        hist.fundraise = fr;
-    }
-    hist.sources.yoomoney = status;
-    hist.revision = hist.revision.saturating_add(1);
-    newly_arrived
 }
 
 pub fn merge_votby_snapshot(
@@ -665,16 +590,6 @@ pub fn build_dashboard(
     let mut cur_dl_delta = 0u64;
     let mut prev_dl_delta = 0u64;
 
-    // Collect donations grouped by date
-    let mut don_by_date: HashMap<String, (f64, u64)> = HashMap::new();
-    for d in hist.donations.values() {
-        if let Some(day) = d.datetime.get(0..10) {
-            let e = don_by_date.entry(day.to_string()).or_insert((0.0, 0));
-            e.0 += d.amount;
-            e.1 += 1;
-        }
-    }
-
     for offset in 0..days_window {
         let d = start_date + Duration::days(offset);
         let ds = d.format("%Y-%m-%d").to_string();
@@ -702,7 +617,6 @@ pub fn build_dashboard(
         let tb = hist.threads_daily.get(&ds);
         let tv = tb.map(|x| x.views).unwrap_or(0);
         let tp = tb.map(|x| x.posts).unwrap_or(0);
-        let (ym_amt, ym_cnt) = don_by_date.get(&ds).copied().unwrap_or((0.0, 0));
 
         cur_views_sum += vw;
         cur_threads_views += tv;
@@ -715,8 +629,6 @@ pub fn build_dashboard(
             github_uniques: unq,
             threads_views: tv,
             threads_posts: tp,
-            yoomoney_amount: ym_amt,
-            yoomoney_count: ym_cnt,
             release_events: release_events_map.remove(&ds).unwrap_or_default(),
             thread_events: thread_events_map.remove(&ds).unwrap_or_default(),
             repo_downloads,
@@ -858,30 +770,11 @@ pub fn build_dashboard(
     best_hours.sort_by(|a, b| b.median_views.cmp(&a.median_views));
     best_hours.truncate(3);
 
-    // Donations sorted newest first
-    let mut donations: Vec<DonationRecord> = hist
-        .donations
-        .values()
-        .filter(|d| {
-            period == "all" || d.datetime.get(0..10).unwrap_or("") >= start_str.as_str()
-        })
-        .cloned()
-        .collect();
-    donations.sort_by(|a, b| b.datetime.cmp(&a.datetime));
-
-    let ym_sum: f64 = donations.iter().map(|d| d.amount).sum();
-    let ym_display_sum = if ym_sum > 0.0 {
-        ym_sum
-    } else {
-        hist.fundraise.collected.unwrap_or(0.0)
-    };
-
     let is_ru = cfg.lang == "ru";
     let releases_count: usize = filtered_repos.iter().map(|r| r.releases.len()).sum();
     let clones_count = filtered_repos.iter().map(|r| r.clones_total).sum::<u64>() as usize;
     let forks_count = filtered_repos.iter().map(|r| r.forks).sum::<u64>() as usize;
     let posts_count = threads_posts.len();
-    let tips_count = donations.len();
 
     let kpis = KpiSetDto {
         downloads: KpiMetricDto {
@@ -934,16 +827,6 @@ pub fn build_dashboard(
             },
             sparkline: series.iter().map(|p| p.threads_posts as f64).collect(),
         },
-        yoomoney: KpiMetricDto {
-            value: ym_display_sum,
-            delta_pct: None,
-            secondary: if is_ru {
-                ru_plural(tips_count, "поступление", "поступления", "поступлений")
-            } else {
-                format!("{tips_count} tips")
-            },
-            sparkline: series.iter().map(|p| p.yoomoney_amount).collect(),
-        },
     };
 
     let mut repos_list: Vec<String> = Vec::with_capacity(app_repos.len());
@@ -980,8 +863,6 @@ pub fn build_dashboard(
         },
         threads_posts,
         best_hours,
-        donations,
-        fundraise: hist.fundraise.clone(),
         votby_ideas: hist.votby_ideas.clone(),
         votby_summary: hist.votby_summary.clone(),
         autoposter: hist.autoposter.clone(),
@@ -1021,8 +902,6 @@ fn build_demo_dashboard(cfg: &AppConfig, period: &str, selected_repo: &str) -> D
             github_uniques: (96.0 * wave * spike).round() as u64,
             threads_views: (740.0 * wave * spike).round() as u64,
             threads_posts: if i % 3 == 0 { 1 } else { 0 },
-            yoomoney_amount: if i == days - 2 { 1500.0 } else if i == days - 9 { 500.0 } else { 0.0 },
-            yoomoney_count: if i == days - 2 || i == days - 9 { 1 } else { 0 },
             release_events: if i + 4 == days { vec!["dlna-plus-mini-server v1.1.0".to_string()] } else { vec![] },
             thread_events: vec![],
             repo_downloads,
@@ -1152,12 +1031,6 @@ fn build_demo_dashboard(cfg: &AppConfig, period: &str, selected_repo: &str) -> D
                 secondary: if is_ru { "14 публикаций".into() } else { "14 posts".into() },
                 sparkline: vec![1.6, 1.8, 1.95, 2.05, 2.14],
             },
-            yoomoney: KpiMetricDto {
-                value: 4500.0,
-                delta_pct: Some(50.0),
-                secondary: if is_ru { "4 поступления".into() } else { "4 tips".into() },
-                sparkline: series.iter().map(|p| p.yoomoney_amount).collect(),
-            },
         },
         series,
         median_downloads_or_views: 420,
@@ -1216,38 +1089,6 @@ fn build_demo_dashboard(cfg: &AppConfig, period: &str, selected_repo: &str) -> D
             BestHourDto { hour: 18, label: "18:00".to_string(), median_views: 3100, post_count: 5, confidence: "high".to_string() },
             BestHourDto { hour: 13, label: "13:00".to_string(), median_views: 1450, post_count: 4, confidence: "medium".to_string() },
         ],
-        donations: vec![
-            DonationRecord {
-                operation_id: "demo_op_1".to_string(),
-                amount: 1500.0,
-                currency: "RUB".to_string(),
-                datetime: (today - Duration::days(1)).format("%Y-%m-%dT16:45:00Z").to_string(),
-                title: "Перевод ЮMoney".to_string(),
-                message: if is_ru { "Спасибо за утилиты для Windows!".into() } else { "Thanks for the Windows utilities!".into() },
-                label: "".to_string(),
-                is_new: true,
-            },
-            DonationRecord {
-                operation_id: "demo_op_2".to_string(),
-                amount: 500.0,
-                currency: "RUB".to_string(),
-                datetime: (today - Duration::days(8)).format("%Y-%m-%dT11:20:00Z").to_string(),
-                title: "Перевод ЮMoney".to_string(),
-                message: "На кофе".to_string(),
-                label: "".to_string(),
-                is_new: false,
-            },
-        ],
-        fundraise: FundraiseProgress {
-            url: "https://yoomoney.ru/fundraise/1LP6PQKIMJN.261125".to_string(),
-            collected: Some(4500.0),
-            goal: Some(10000.0),
-            currency: "RUB".to_string(),
-            supporters: Some(4),
-            status: "ok".to_string(),
-            checked_at: Utc::now().to_rfc3339(),
-            error: None,
-        },
         votby_ideas: vec![
             VotbyIdeaRecord {
                 id: "demo-votby-1".to_string(),
@@ -1378,7 +1219,6 @@ fn build_demo_dashboard(cfg: &AppConfig, period: &str, selected_repo: &str) -> D
         sources: SourcesMap {
             github: SourceStatus { state: "demo".into(), last_sync_at: Some(Utc::now().to_rfc3339()), message: "Demo".into() },
             threads: SourceStatus { state: "demo".into(), last_sync_at: Some(Utc::now().to_rfc3339()), message: "Demo".into() },
-            yoomoney: SourceStatus { state: "demo".into(), last_sync_at: Some(Utc::now().to_rfc3339()), message: "Demo".into() },
             votby: SourceStatus { state: "demo".into(), last_sync_at: Some(Utc::now().to_rfc3339()), message: "Demo".into() },
             autoposter: SourceStatus { state: "demo".into(), last_sync_at: Some(Utc::now().to_rfc3339()), message: "Demo".into() },
         },
@@ -1420,51 +1260,6 @@ mod tests {
         assert_eq!(ru_plural(2, "релиз", "релиза", "релизов"), "2 релиза");
         assert_eq!(ru_plural(11, "релиз", "релиза", "релизов"), "11 релизов");
         assert_eq!(ru_plural(47, "пост", "поста", "постов"), "47 постов");
-    }
-
-    #[test]
-    fn deduplicates_donations_and_marks_only_new_tips() {
-        let mut hist = SnapshotHistory::default();
-        let initial = vec![DonationRecord {
-            operation_id: "op1".into(),
-            amount: 500.0,
-            currency: "RUB".into(),
-            datetime: "2026-12-05T10:00:00Z".into(),
-            title: "Tip".into(),
-            message: "First".into(),
-            label: "".into(),
-            is_new: false,
-        }];
-        let arrived1 = merge_yoomoney_snapshot(
-            &mut hist,
-            initial.clone(),
-            None,
-            SourceStatus { state: "ok".into(), last_sync_at: None, message: "ok".into() },
-        );
-        assert!(arrived1.is_empty());
-
-        let second = vec![
-            initial[0].clone(),
-            DonationRecord {
-                operation_id: "op2".into(),
-                amount: 1000.0,
-                currency: "RUB".into(),
-                datetime: "2026-12-06T11:00:00Z".into(),
-                title: "Tip".into(),
-                message: "Second".into(),
-                label: "".into(),
-                is_new: false,
-            },
-        ];
-        let arrived2 = merge_yoomoney_snapshot(
-            &mut hist,
-            second,
-            None,
-            SourceStatus { state: "ok".into(), last_sync_at: None, message: "ok".into() },
-        );
-        assert_eq!(arrived2.len(), 1);
-        assert_eq!(arrived2[0].operation_id, "op2");
-        assert!(arrived2[0].is_new);
     }
 
     #[test]
