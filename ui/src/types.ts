@@ -62,6 +62,9 @@ export interface ThreadsPostItem {
   shares: number;
   eng_rate: number;
   status: 'viral' | 'normal' | 'below';
+  views_delta_24h?: number | null;
+  eng_per_1k?: number;
+  repackage_candidate?: boolean;
 }
 
 export interface BestHourSlot {
@@ -193,6 +196,9 @@ export interface DashboardResponse {
   series: DailyPoint[];
   median_downloads_or_views: number;
   threads_median_views: number;
+  threads_views_24h?: number | null;
+  threads_cooldown_warning?: boolean;
+  threads_followers_per_1k?: number | null;
   repos: RepoSummary[];
   top_referrers: RepoReferrer[];
   threads_profile: {

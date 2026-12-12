@@ -568,6 +568,9 @@ export function App() {
                             connectionMode={data.threads_profile.connection_mode}
                             posts={data.threads_posts}
                             bestHours={data.best_hours}
+                            viewsDelta24h={data.threads_views_24h}
+                            cooldownWarning={data.threads_cooldown_warning}
+                            followersPer1k={data.threads_followers_per_1k}
                             onOpenThreadsSettings={() => {
                               setSettingsTab('threads');
                               setSettingsOpen(true);

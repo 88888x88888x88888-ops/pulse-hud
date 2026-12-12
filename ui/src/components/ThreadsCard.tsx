@@ -1,5 +1,5 @@
-import { Flame, Clock, ExternalLink } from 'lucide-react';
-import { COPY, formatNum } from '../lib/i18n';
+import { Flame, Clock, ExternalLink, Repeat, AlertTriangle, TrendingUp } from 'lucide-react';
+import { COPY, formatDecimal, formatNum } from '../lib/i18n';
 import { postWindowAction } from '../lib/utils';
 import type { BestHourSlot, Lang, ThreadsPostItem } from '../types';
 
@@ -10,6 +10,9 @@ interface ThreadsCardProps {
   connectionMode: string;
   posts: ThreadsPostItem[];
   bestHours: BestHourSlot[];
+  viewsDelta24h?: number | null;
+  cooldownWarning?: boolean;
+  followersPer1k?: number | null;
   onOpenThreadsSettings: () => void;
 }
 
@@ -20,26 +23,42 @@ export function ThreadsCard({
   connectionMode,
   posts,
   bestHours,
+  viewsDelta24h,
+  cooldownWarning = false,
+  followersPer1k,
   onOpenThreadsSettings,
 }: ThreadsCardProps) {
   const t = COPY[lang];
 
   return (
-    <div className="ph-card h-full min-h-0 p-5 flex flex-col gap-4 overflow-hidden">
-      <div className="flex items-start justify-between gap-2 shrink-0">
+    <div className="ph-card h-full min-h-0 p-5 flex flex-col gap-3.5 overflow-hidden">
+      <div className="flex flex-wrap items-start justify-between gap-2 shrink-0">
         <div>
           <h2 className="text-base font-semibold text-white">{t.sections.threadsTitle}</h2>
           <p className="text-xs text-[#96A6BD] mt-0.5">{t.sections.threadsSub}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenThreadsSettings}
-          className="px-2.5 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-[#D6DFEC] whitespace-nowrap cursor-pointer"
-        >
-          {handle ? `@${handle}` : connectionMode}
-          {followers > 0 ? ` · ${formatNum(followers, lang)}` : ''}
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {viewsDelta24h != null && viewsDelta24h > 0 && (
+            <span className="ph-tabular inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#5EEAD4]/15 border border-[#5EEAD4]/35 text-[11px] font-semibold text-[#5EEAD4] whitespace-nowrap">
+              <TrendingUp className="w-3 h-3" />
+              +{formatNum(viewsDelta24h, lang)} {t.sections.delta24hLabel}
+            </span>
+          )}
+          {followersPer1k != null && followersPer1k > 0 && (
+            <span className="ph-tabular inline-flex items-center px-2 py-0.5 rounded-full bg-sky-400/15 border border-sky-400/35 text-[11px] font-semibold text-sky-300 whitespace-nowrap">
+              {formatDecimal(followersPer1k, 1, lang)} {t.sections.densityFollLabel}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onOpenThreadsSettings}
+            className="px-2.5 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-[#D6DFEC] whitespace-nowrap cursor-pointer"
+          >
+            {handle ? `@${handle}` : connectionMode}
+            {followers > 0 ? ` · ${formatNum(followers, lang)}` : ''}
+          </button>
+        </div>
       </div>
 
       {/* Best Posting Hours Callout */}
@@ -60,10 +79,17 @@ export function ThreadsCard({
         </div>
       </div>
 
-      {/* Posts list with breakout / below badges */}
+      {cooldownWarning && (
+        <div className="rounded-xl border border-amber-400/35 bg-amber-400/12 px-3 py-2 flex items-center gap-2 text-xs text-amber-200 shrink-0">
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+          <span className="font-medium">{t.sections.cooldownWarning}</span>
+        </div>
+      )}
+
+      {/* Posts list with breakout / below / repackage / 24h delta badges */}
       <div className="flex-1 min-h-0 overflow-y-auto ph-scroll pr-1 flex flex-col gap-2">
         {posts.length > 0 ? (
-          posts.slice(0, 5).map((post) => {
+          posts.slice(0, 6).map((post) => {
             const badge =
               post.status === 'viral'
                 ? {
@@ -87,18 +113,40 @@ export function ThreadsCard({
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-xs text-[#F4F7FB] line-clamp-2 leading-relaxed">{post.text}</p>
-                  <span
-                    className={`shrink-0 inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap ${badge.cls}`}
-                  >
-                    {post.status === 'viral' && <Flame className="w-3 h-3" />}
-                    {badge.text}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {post.repackage_candidate && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-[#A78BFA]/20 text-[#DDD6FE] border-[#A78BFA]/45 whitespace-nowrap">
+                        <Repeat className="w-3 h-3" />
+                        {t.sections.repackageBadge}
+                      </span>
+                    )}
+                    <span
+                      className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap ${badge.cls}`}
+                    >
+                      {post.status === 'viral' && <Flame className="w-3 h-3" />}
+                      {badge.text}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 text-[11px] text-[#96A6BD]">
-                  <span className="ph-tabular">
-                    {formatNum(post.views, lang)} views · {formatNum(post.likes, lang)} ♥ ·{' '}
-                    {formatNum(post.replies, lang)} ↩ · {post.eng_rate.toFixed(2)}%
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#96A6BD]">
+                  <span className="ph-tabular inline-flex flex-wrap items-center gap-1.5">
+                    <span>
+                      {formatNum(post.views, lang)} views
+                      {post.views_delta_24h != null && post.views_delta_24h > 0 && (
+                        <span className="text-[#5EEAD4] font-semibold ml-1 whitespace-nowrap">
+                          (+{formatNum(post.views_delta_24h, lang)} 24h)
+                        </span>
+                      )}
+                    </span>
+                    <span>· {formatNum(post.likes, lang)} ♥</span>
+                    <span>· {formatNum(post.replies, lang)} ↩</span>
+                    <span>· {post.eng_rate.toFixed(2)}%</span>
+                    {post.eng_per_1k != null && post.eng_per_1k > 0 && (
+                      <span className="text-[#B4C2D6]">
+                        · {formatDecimal(post.eng_per_1k, 1, lang)} {t.sections.per1kLabel}
+                      </span>
+                    )}
                   </span>
                   {post.permalink ? (
                     <button
@@ -106,7 +154,7 @@ export function ThreadsCard({
                       onClick={() =>
                         void postWindowAction('open_url', { url: post.permalink })
                       }
-                      className="text-[#A78BFA] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      className="text-[#A78BFA] hover:underline inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                     >
                       <ExternalLink className="w-3 h-3" />
                       Threads

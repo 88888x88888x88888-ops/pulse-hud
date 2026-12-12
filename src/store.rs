@@ -1,6 +1,6 @@
 use crate::config::AppConfig;
 use crate::updater::UpdateCheckResult;
-use chrono::{Duration, Utc};
+use chrono::{Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -75,6 +75,8 @@ pub struct ThreadsDailyBucket {
     pub views: u64,
     pub posts: u64,
     pub followers: u64,
+    #[serde(default)]
+    pub post_views: BTreeMap<String, u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -252,6 +254,9 @@ pub struct ThreadsPostDto {
     pub shares: u64,
     pub eng_rate: f64,
     pub status: String,
+    pub views_delta_24h: Option<u64>,
+    pub eng_per_1k: f64,
+    pub repackage_candidate: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -284,6 +289,9 @@ pub struct DashboardDto {
     pub series: Vec<DailyPointDto>,
     pub median_downloads_or_views: u64,
     pub threads_median_views: u64,
+    pub threads_views_24h: Option<u64>,
+    pub threads_cooldown_warning: bool,
+    pub threads_followers_per_1k: Option<f64>,
     pub repos: Vec<RepoSummary>,
     pub top_referrers: Vec<RepoReferrer>,
     pub threads_profile: ThreadsProfileDto,
@@ -415,6 +423,15 @@ pub fn merge_threads_snapshot(
         b.followers = hist.threads_followers;
     }
 
+    // Persist today's per-post view snapshot so future runs can compute honest 24h deltas.
+    let today = Utc::now().date_naive().format("%Y-%m-%d").to_string();
+    let today_bucket = hist.threads_daily.entry(today).or_default();
+    today_bucket.followers = hist.threads_followers;
+    for p in hist.threads_posts.values() {
+        let prev = today_bucket.post_views.get(&p.id).copied().unwrap_or(0);
+        today_bucket.post_views.insert(p.id.clone(), prev.max(p.views));
+    }
+
     hist.sources.threads = status;
     hist.revision = hist.revision.saturating_add(1);
 }
@@ -485,6 +502,28 @@ fn period_days(period: &str) -> Option<i64> {
         "1y" => Some(365),
         _ => None,
     }
+}
+
+fn post_age_days(published_at: &str, today: NaiveDate) -> Option<i64> {
+    let date_prefix = published_at.get(0..10)?;
+    let pub_date = NaiveDate::parse_from_str(date_prefix, "%Y-%m-%d").ok()?;
+    Some((today - pub_date).num_days())
+}
+
+fn previous_post_views_map(
+    threads_daily: &BTreeMap<String, ThreadsDailyBucket>,
+    today_str: &str,
+) -> HashMap<String, u64> {
+    let mut prev_map: HashMap<String, u64> = HashMap::new();
+    for (day, bucket) in threads_daily {
+        if day.as_str() >= today_str {
+            continue;
+        }
+        for (post_id, views) in &bucket.post_views {
+            prev_map.insert(post_id.clone(), *views);
+        }
+    }
+    prev_map
 }
 
 pub fn build_dashboard(
@@ -680,10 +719,12 @@ pub fn build_dashboard(
         .collect();
     top_referrers.sort_by(|a, b| b.count.cmp(&a.count));
 
-    // Threads posts filtering & median viral classification
+    // Threads posts filtering, median viral classification, 24h delta & rotation hints
+    let today_str = today.format("%Y-%m-%d").to_string();
     let start_str = start_date.format("%Y-%m-%d").to_string();
     let all_threads_views: Vec<u64> = hist.threads_posts.values().map(|p| p.views).collect();
     let threads_median = median_u64(&all_threads_views);
+    let prev_post_views = previous_post_views_map(&hist.threads_daily, &today_str);
 
     let mut threads_posts: Vec<ThreadsPostDto> = hist
         .threads_posts
@@ -699,6 +740,11 @@ pub fn build_dashboard(
             } else {
                 0.0
             };
+            let eng_per_1k = if p.views > 0 {
+                ((inter / p.views as f64) * 1000.0 * 10.0).round() / 10.0
+            } else {
+                0.0
+            };
             let status = if threads_median == 0 {
                 "normal"
             } else if p.views >= threads_median * 2 {
@@ -708,6 +754,17 @@ pub fn build_dashboard(
             } else {
                 "normal"
             };
+            let views_delta_24h = if let Some(&prev_v) = prev_post_views.get(&p.id) {
+                Some(p.views.saturating_sub(prev_v))
+            } else if p.published_at.get(0..10) == Some(today_str.as_str()) {
+                Some(p.views)
+            } else {
+                None
+            };
+            let repackage_candidate = threads_median > 0
+                && p.views.saturating_mul(10) >= threads_median.saturating_mul(25)
+                && post_age_days(&p.published_at, today).is_some_and(|days| days >= 5);
+
             ThreadsPostDto {
                 id: p.id.clone(),
                 permalink: p.permalink.clone(),
@@ -721,10 +778,40 @@ pub fn build_dashboard(
                 shares: p.shares,
                 eng_rate: (eng * 100.0).round() / 100.0,
                 status: status.to_string(),
+                views_delta_24h,
+                eng_per_1k,
+                repackage_candidate,
             }
         })
         .collect();
     threads_posts.sort_by(|a, b| b.published_at.cmp(&a.published_at));
+
+    let mut delta_any = false;
+    let mut delta_sum = 0u64;
+    for p in &threads_posts {
+        if let Some(d) = p.views_delta_24h {
+            delta_any = true;
+            delta_sum = delta_sum.saturating_add(d);
+        }
+    }
+    let threads_views_24h = if delta_any { Some(delta_sum) } else { None };
+
+    let mut all_posts_sorted: Vec<&ThreadsPostRecord> = hist.threads_posts.values().collect();
+    all_posts_sorted.sort_by(|a, b| b.published_at.cmp(&a.published_at));
+    let threads_cooldown_warning = threads_median > 0
+        && all_posts_sorted.len() >= 3
+        && all_posts_sorted
+            .iter()
+            .take(3)
+            .all(|p| p.views < threads_median);
+
+    let total_all_post_views: u64 = all_threads_views.iter().copied().sum();
+    let threads_followers_per_1k = if hist.threads_followers > 0 && total_all_post_views > 0 {
+        let ratio = (hist.threads_followers as f64 / total_all_post_views as f64) * 1000.0;
+        Some((ratio * 10.0).round() / 10.0)
+    } else {
+        None
+    };
 
     let threads_views_sum: u64 = if cur_threads_views > 0 {
         cur_threads_views
@@ -853,6 +940,9 @@ pub fn build_dashboard(
                 .collect::<Vec<_>>(),
         ),
         threads_median_views: threads_median,
+        threads_views_24h,
+        threads_cooldown_warning,
+        threads_followers_per_1k,
         repos: filtered_repos,
         top_referrers,
         threads_profile: ThreadsProfileDto {
@@ -1035,6 +1125,9 @@ fn build_demo_dashboard(cfg: &AppConfig, period: &str, selected_repo: &str) -> D
         series,
         median_downloads_or_views: 420,
         threads_median_views: 1120,
+        threads_views_24h: Some(1140),
+        threads_cooldown_warning: false,
+        threads_followers_per_1k: Some(13.6),
         repos: visible_repos,
         top_referrers: vec![
             RepoReferrer { referrer: "threads.com".to_string(), count: 612, uniques: 418 },
@@ -1065,6 +1158,9 @@ fn build_demo_dashboard(cfg: &AppConfig, period: &str, selected_repo: &str) -> D
                 shares: 18,
                 eng_rate: 2.99,
                 status: "viral".to_string(),
+                views_delta_24h: Some(890),
+                eng_per_1k: 29.9,
+                repackage_candidate: false,
             },
             ThreadsPostDto {
                 id: "demo2".to_string(),
@@ -1083,6 +1179,9 @@ fn build_demo_dashboard(cfg: &AppConfig, period: &str, selected_repo: &str) -> D
                 shares: 4,
                 eng_rate: 3.24,
                 status: "normal".to_string(),
+                views_delta_24h: Some(250),
+                eng_per_1k: 32.4,
+                repackage_candidate: false,
             },
         ],
         best_hours: vec![
@@ -1445,5 +1544,104 @@ mod tests {
             ]
         );
         assert_eq!(dto.repos.len(), 6);
+    }
+
+    #[test]
+    fn computes_threads_daily_delta_repackage_cooldown_and_density() {
+        let today = Utc::now().date_naive();
+        let today_str = today.format("%Y-%m-%d").to_string();
+        let yesterday_str = (today - Duration::days(1)).format("%Y-%m-%d").to_string();
+        let old6_str = (today - Duration::days(6)).format("%Y-%m-%d").to_string();
+        let old5_str = (today - Duration::days(5)).format("%Y-%m-%d").to_string();
+        let old2_str = (today - Duration::days(2)).format("%Y-%m-%d").to_string();
+
+        let mut hist = SnapshotHistory::default();
+        hist.threads_followers = 100;
+        let mut y_views = BTreeMap::new();
+        y_views.insert("hit-old".to_string(), 2200);
+        y_views.insert("low1".to_string(), 300);
+        hist.threads_daily.insert(
+            yesterday_str,
+            ThreadsDailyBucket {
+                views: 2500,
+                posts: 2,
+                followers: 95,
+                post_views: y_views,
+            },
+        );
+
+        merge_threads_snapshot(
+            &mut hist,
+            Some("demo_dev".into()),
+            Some(100),
+            vec![
+                ThreadsPostRecord {
+                    id: "hit-old".into(),
+                    published_at: format!("{old6_str}T12:00:00Z"),
+                    views: 2600,
+                    likes: 20,
+                    replies: 6,
+                    ..Default::default()
+                },
+                ThreadsPostRecord {
+                    id: "mid-base".into(),
+                    published_at: format!("{old5_str}T12:00:00Z"),
+                    views: 1000,
+                    likes: 10,
+                    ..Default::default()
+                },
+                ThreadsPostRecord {
+                    id: "mid-base-2".into(),
+                    published_at: format!("{old5_str}T18:00:00Z"),
+                    views: 1200,
+                    likes: 12,
+                    ..Default::default()
+                },
+                ThreadsPostRecord {
+                    id: "low1".into(),
+                    published_at: format!("{old2_str}T12:00:00Z"),
+                    views: 400,
+                    ..Default::default()
+                },
+                ThreadsPostRecord {
+                    id: "low2".into(),
+                    published_at: format!("{today_str}T08:00:00Z"),
+                    views: 500,
+                    ..Default::default()
+                },
+                ThreadsPostRecord {
+                    id: "low3".into(),
+                    published_at: format!("{today_str}T11:00:00Z"),
+                    views: 600,
+                    ..Default::default()
+                },
+            ],
+            SourceStatus {
+                state: "ok".into(),
+                ..Default::default()
+            },
+        );
+
+        let dto = build_dashboard(&hist, &AppConfig::default(), "30d", "all");
+        // Sorted views: [400, 500, 600, 1000, 1200, 2600] -> median_u64 = 1000
+        assert_eq!(dto.threads_median_views, 1000);
+        let hit = dto.threads_posts.iter().find(|p| p.id == "hit-old").unwrap();
+        assert_eq!(hit.views_delta_24h, Some(400));
+        assert!(hit.repackage_candidate); // 2600 >= 2.5 * 1000 and age 6 >= 5
+        assert!((hit.eng_per_1k - 10.0).abs() < 0.01); // 26 / 2600 * 1000 = 10.0
+
+        let low1 = dto.threads_posts.iter().find(|p| p.id == "low1").unwrap();
+        assert_eq!(low1.views_delta_24h, Some(100));
+        let low3 = dto.threads_posts.iter().find(|p| p.id == "low3").unwrap();
+        assert_eq!(low3.views_delta_24h, Some(600)); // published today without yesterday snapshot
+        assert_eq!(dto.threads_views_24h, Some(400 + 100 + 500 + 600));
+        // 3 newest (low3=600, low2=500, low1=400) are all strictly < 1000 -> cooldown warning active
+        assert!(dto.threads_cooldown_warning);
+        assert!(dto.threads_followers_per_1k.is_some());
+
+        // Lifting newest post above median clears cooldown warning
+        hist.threads_posts.get_mut("low3").unwrap().views = 1100;
+        let dto2 = build_dashboard(&hist, &AppConfig::default(), "30d", "all");
+        assert!(!dto2.threads_cooldown_warning);
     }
 }

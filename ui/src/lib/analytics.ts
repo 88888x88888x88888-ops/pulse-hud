@@ -60,3 +60,27 @@ export function sliceSeriesToIndex(series: DailyPoint[], endIndex: number): Dail
   const clamped = Math.max(1, Math.min(series.length, endIndex));
   return series.slice(0, clamped);
 }
+
+export function isRepackageCandidate(
+  views: number,
+  medianViews: number,
+  publishedAt: string,
+  now: Date = new Date(),
+): boolean {
+  if (medianViews <= 0 || views < medianViews * 2.5) return false;
+  const ts = Date.parse(publishedAt.slice(0, 10));
+  if (Number.isNaN(ts)) return false;
+  const ageDays = (now.getTime() - ts) / 86_400_000;
+  return ageDays >= 5;
+}
+
+export function hasCooldownWarning(posts: ThreadsPostItem[], medianViews: number): boolean {
+  if (medianViews <= 0 || posts.length < 3) return false;
+  const ordered = [...posts].sort((a, b) => b.published_at.localeCompare(a.published_at));
+  return ordered.slice(0, 3).every((p) => p.views < medianViews);
+}
+
+export function computeDensityPer1k(count: number, views: number): number {
+  if (!Number.isFinite(views) || views <= 0) return 0;
+  return Number(((count / views) * 1000).toFixed(1));
+}
