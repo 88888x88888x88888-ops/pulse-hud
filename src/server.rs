@@ -56,6 +56,9 @@ struct ConfigPatch {
     yoomoney_notify_tray: Option<bool>,
     votby_profile: Option<String>,
     votby_interval_mins: Option<u64>,
+    autoposter_dir: Option<String>,
+    autoposter_repo: Option<String>,
+    autoposter_interval_mins: Option<u64>,
     layouts_json: Option<String>,
 }
 
@@ -348,6 +351,7 @@ pub fn spawn_http_server(
                     }
                     let mut trigger_gh = false;
                     let mut trigger_vb = false;
+                    let mut trigger_ap = false;
                     let dto = if let Ok(mut cfg) = cfg_lock.write() {
                         if let Some(v) = patch.lang { cfg.lang = v; }
                         if let Some(v) = patch.default_monitor { cfg.default_monitor = v; }
@@ -401,6 +405,15 @@ pub fn spawn_http_server(
                             cfg.votby_profile = v;
                         }
                         if let Some(v) = patch.votby_interval_mins { cfg.votby_interval_mins = v.max(1); }
+                        if let Some(v) = patch.autoposter_dir {
+                            if v != cfg.autoposter_dir { trigger_ap = true; }
+                            cfg.autoposter_dir = v;
+                        }
+                        if let Some(v) = patch.autoposter_repo {
+                            if v != cfg.autoposter_repo { trigger_ap = true; }
+                            cfg.autoposter_repo = v;
+                        }
+                        if let Some(v) = patch.autoposter_interval_mins { cfg.autoposter_interval_mins = v.max(1); }
                         if let Some(v) = patch.layouts_json { cfg.layouts_json = v; }
 
                         let _ = save_config(&cfg_path, &cfg);
@@ -410,8 +423,13 @@ pub fn spawn_http_server(
                     };
                     if trigger_gh {
                         let _ = refresh_tx.send(RefreshTarget::All);
-                    } else if trigger_vb {
-                        let _ = refresh_tx.send(RefreshTarget::Votby);
+                    } else {
+                        if trigger_vb {
+                            let _ = refresh_tx.send(RefreshTarget::Votby);
+                        }
+                        if trigger_ap {
+                            let _ = refresh_tx.send(RefreshTarget::Autoposter);
+                        }
                     }
                     let _ = req.respond(json_response(&dto, 200));
                 }
@@ -436,6 +454,7 @@ pub fn spawn_http_server(
                         Some("threads") => RefreshTarget::Threads,
                         Some("yoomoney") => RefreshTarget::YooMoney,
                         Some("votby") => RefreshTarget::Votby,
+                        Some("autoposter") => RefreshTarget::Autoposter,
                         _ => RefreshTarget::All,
                     };
                     let _ = refresh_tx.send(target);

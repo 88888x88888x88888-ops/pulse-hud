@@ -1,8 +1,9 @@
+use crate::autoposter::fetch_autoposter_snapshot;
 use crate::config::{save_config, AppConfig};
 use crate::github::{fetch_github_snapshot, resolve_github_token};
 use crate::store::{
-    merge_github_snapshot, merge_threads_snapshot, merge_votby_snapshot, merge_yoomoney_snapshot,
-    save_history, SnapshotHistory,
+    merge_autoposter_snapshot, merge_github_snapshot, merge_threads_snapshot, merge_votby_snapshot,
+    merge_yoomoney_snapshot, save_history, SnapshotHistory,
 };
 use crate::threads::fetch_threads_api;
 use crate::tray::show_tray_balloon;
@@ -21,6 +22,7 @@ pub enum RefreshTarget {
     Threads,
     YooMoney,
     Votby,
+    Autoposter,
 }
 
 pub fn spawn_poller(
@@ -36,6 +38,7 @@ pub fn spawn_poller(
         let mut last_th = Instant::now() - Duration::from_secs(3600);
         let mut last_ym = Instant::now() - Duration::from_secs(3600);
         let mut last_vb = Instant::now() - Duration::from_secs(3600);
+        let mut last_ap = Instant::now() - Duration::from_secs(3600);
         let mut last_upd_probe = Instant::now() - Duration::from_secs(21_600);
         let mut first_tick = true;
 
@@ -61,6 +64,8 @@ pub fn spawn_poller(
                 || last_ym.elapsed() >= Duration::from_secs(cfg.yoomoney_interval_mins.max(1) * 60);
             let do_vb = matches!(manual, Some(RefreshTarget::All | RefreshTarget::Votby))
                 || last_vb.elapsed() >= Duration::from_secs(cfg.votby_interval_mins.max(1) * 60);
+            let do_ap = matches!(manual, Some(RefreshTarget::All | RefreshTarget::Autoposter))
+                || last_ap.elapsed() >= Duration::from_secs(cfg.autoposter_interval_mins.max(1) * 60);
 
             let mut changed = false;
 
@@ -119,6 +124,15 @@ pub fn spawn_poller(
                 let (ideas, summary, status) = fetch_votby_snapshot(&cfg);
                 if let Ok(mut h) = hist_lock.write() {
                     merge_votby_snapshot(&mut h, ideas, summary, status);
+                    changed = true;
+                }
+            }
+
+            if do_ap {
+                last_ap = Instant::now();
+                let (summary, status) = fetch_autoposter_snapshot(&cfg);
+                if let Ok(mut h) = hist_lock.write() {
+                    merge_autoposter_snapshot(&mut h, summary, status);
                     changed = true;
                 }
             }

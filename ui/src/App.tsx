@@ -12,6 +12,7 @@ import { ReleasesCard } from './components/ReleasesCard';
 import { ThreadsCard } from './components/ThreadsCard';
 import { DonationsCard } from './components/DonationsCard';
 import { VotbyCard } from './components/VotbyCard';
+import { AutoposterCard } from './components/AutoposterCard';
 import { HudView } from './components/HudView';
 import { SettingsDialog } from './components/SettingsDialog';
 import { useDashboard } from './hooks/useDashboard';
@@ -359,6 +360,7 @@ export function App() {
     data?.sources.threads.last_sync_at ||
     data?.sources.yoomoney.last_sync_at ||
     data?.sources.votby?.last_sync_at ||
+    data?.sources.autoposter?.last_sync_at ||
     data?.generated_at ||
     null;
 
@@ -464,6 +466,11 @@ export function App() {
                 onCheckVotby={() => void triggerManualRefresh('votby')}
                 onOpenVotbySettings={() => {
                   setSettingsTab('votby');
+                  setSettingsOpen(true);
+                }}
+                onCheckAutoposter={() => void triggerManualRefresh('autoposter')}
+                onOpenAutoposterSettings={() => {
+                  setSettingsTab('autoposter');
                   setSettingsOpen(true);
                 }}
                 onChartReady={(inst) => {
@@ -580,6 +587,23 @@ export function App() {
                             fundraise={data.fundraise}
                             checking={manualRefreshing}
                             onCheckNow={() => void triggerManualRefresh('yoomoney')}
+                          />
+                        ),
+                      },
+                      {
+                        id: 'autoposter',
+                        title: t.modules.autoposter,
+                        render: () => (
+                          <AutoposterCard
+                            lang={lang}
+                            autoposter={data.autoposter}
+                            source={data.sources.autoposter}
+                            checking={manualRefreshing}
+                            onCheckNow={() => void triggerManualRefresh('autoposter')}
+                            onOpenSettings={() => {
+                              setSettingsTab('autoposter');
+                              setSettingsOpen(true);
+                            }}
                           />
                         ),
                       },

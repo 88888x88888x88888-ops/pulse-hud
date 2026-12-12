@@ -65,19 +65,7 @@ struct GhReferrer {
     uniques: u64,
 }
 
-pub fn resolve_github_token(cfg: &AppConfig) -> String {
-    let explicit = cfg.github_token.trim();
-    if !explicit.is_empty() {
-        return explicit.to_string();
-    }
-    for key in ["GITHUB_TOKEN", "GH_TOKEN"] {
-        if let Ok(val) = std::env::var(key) {
-            let trimmed = val.trim();
-            if !trimmed.is_empty() {
-                return trimmed.to_string();
-            }
-        }
-    }
+pub(crate) fn resolve_gh_cli_token() -> String {
     let mut cmd = Command::new("gh");
     cmd.args(["auth", "token"]);
     #[cfg(windows)]
@@ -93,7 +81,23 @@ pub fn resolve_github_token(cfg: &AppConfig) -> String {
     String::new()
 }
 
-fn gh_get_json<T: serde::de::DeserializeOwned>(url: &str, token: &str) -> Result<T, String> {
+pub fn resolve_github_token(cfg: &AppConfig) -> String {
+    let explicit = cfg.github_token.trim();
+    if !explicit.is_empty() {
+        return explicit.to_string();
+    }
+    for key in ["GITHUB_TOKEN", "GH_TOKEN"] {
+        if let Ok(val) = std::env::var(key) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+    }
+    resolve_gh_cli_token()
+}
+
+pub(crate) fn gh_get_json<T: serde::de::DeserializeOwned>(url: &str, token: &str) -> Result<T, String> {
     let mut req = ureq::get(url)
         .timeout(Duration::from_secs(12))
         .set("User-Agent", "PulseHUD/1.0")

@@ -6,6 +6,7 @@ import {
   Lightbulb,
   MessageCircle,
   RefreshCw,
+  Users,
   Vote,
 } from 'lucide-react';
 import { COPY, formatNum, formatRelativeTime } from '../lib/i18n';
@@ -43,6 +44,12 @@ export function VotbyCard({
 
   const topStats = [
     {
+      key: 'followers',
+      label: t.sections.votbyFollowersLabel,
+      value: summary.followers_count,
+      icon: <Users className="w-3.5 h-3.5 text-[#34D399]" />,
+    },
+    {
       key: 'views',
       label: t.sections.votbyViewsLabel,
       value: summary.total_views,
@@ -73,6 +80,16 @@ export function VotbyCard({
       icon: <Vote className="w-3.5 h-3.5 text-[#A78BFA]" />,
     },
   ];
+
+  const sortedIdeas = [...ideas].sort((a, b) => {
+    const aComment = a.last_comment_at || '';
+    const bComment = b.last_comment_at || '';
+    const aHas = aComment.length > 0 ? 1 : 0;
+    const bHas = bComment.length > 0 ? 1 : 0;
+    if (bHas !== aHas) return bHas - aHas;
+    if (bComment !== aComment) return bComment.localeCompare(aComment);
+    return (b.created_at || '').localeCompare(a.created_at || '');
+  });
 
   return (
     <div
@@ -133,9 +150,9 @@ export function VotbyCard({
         </div>
       ) : (
         <>
-          {/* Aggregate stats matching votby.ru highlighted KPIs */}
+          {/* Aggregate stats matching votby.ru highlighted KPIs + account followers */}
           <div className="w-full shrink-0" style={{ containerType: 'inline-size' }}>
-            <div className="grid grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-6 gap-1.5">
               {topStats.map((st) => (
                 <div
                   key={st.key}
@@ -149,7 +166,7 @@ export function VotbyCard({
                   </div>
                   <span
                     className="text-[#B4C2D6] whitespace-nowrap leading-none"
-                    style={{ fontSize: 'clamp(8.5px, 2.2cqw, 10.5px)' }}
+                    style={{ fontSize: 'clamp(7.5px, 1.85cqw, 10px)' }}
                   >
                     {st.label}
                   </span>
@@ -158,10 +175,10 @@ export function VotbyCard({
             </div>
           </div>
 
-          {/* Per-idea breakdown rows */}
-          {ideas.length > 0 ? (
+          {/* Per-idea breakdown rows (sorted by latest comment) */}
+          {sortedIdeas.length > 0 ? (
             <div className="flex-1 min-h-0 overflow-y-auto ph-scroll pr-1 flex flex-col gap-2">
-              {ideas.map((idea) => (
+              {sortedIdeas.map((idea) => (
                 <div
                   key={idea.id}
                   onClick={() => void postWindowAction('open_url', { url: idea.url })}
@@ -173,8 +190,14 @@ export function VotbyCard({
                       <div className="text-[11px] text-[#96A6BD] mt-0.5 flex flex-wrap items-center gap-2">
                         {idea.platform && <span>{idea.platform}</span>}
                         {idea.stage && <span>· {idea.stage}</span>}
-                        {idea.created_at && (
-                          <span className="ph-tabular">· {formatRelativeTime(idea.created_at, lang)}</span>
+                        {idea.last_comment_at ? (
+                          <span className="ph-tabular text-[#5EEAD4]">
+                            · {t.sections.votbyLastCommentPrefix} {formatRelativeTime(idea.last_comment_at, lang)}
+                          </span>
+                        ) : (
+                          idea.created_at && (
+                            <span className="ph-tabular">· {formatRelativeTime(idea.created_at, lang)}</span>
+                          )
                         )}
                       </div>
                     </div>

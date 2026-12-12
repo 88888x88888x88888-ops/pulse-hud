@@ -92,6 +92,7 @@ export interface VotbyIdeaRecord {
   stage: string;
   created_at: string;
   updated_at: string;
+  last_comment_at?: string;
   views: number;
   likes: number;
   bookmarks: number;
@@ -151,6 +152,46 @@ export interface SourceStatus {
   message: string;
 }
 
+export interface AutoposterWorkflowRun {
+  id: number;
+  status: string;
+  conclusion: string;
+  event: string;
+  created_at: string;
+  updated_at: string;
+  html_url: string;
+}
+
+export interface AutoposterPostItem {
+  id: string;
+  filename: string;
+  publish_at: string;
+  approved: boolean;
+  language: string;
+  networks: string[];
+  preview: string;
+  media_count: number;
+  has_comment: boolean;
+  state: 'scheduled' | 'due' | 'overdue' | 'draft' | 'published' | string;
+  published_url: string | null;
+}
+
+export interface AutoposterSummary {
+  source_mode: string;
+  post_send: boolean;
+  actions_auto_refresh: boolean;
+  content_languages: string[];
+  repo: string;
+  local_dir: string;
+  queued_count: number;
+  draft_count: number;
+  overdue_count: number;
+  published_count: number;
+  last_run: AutoposterWorkflowRun | null;
+  upcoming: AutoposterPostItem[];
+  recent_published: AutoposterPostItem[];
+}
+
 export interface KpiMetric {
   value: number;
   delta_pct: number | null;
@@ -191,11 +232,13 @@ export interface DashboardResponse {
   fundraise: FundraiseProgress;
   votby_ideas: VotbyIdeaRecord[];
   votby_summary: VotbySummary;
+  autoposter?: AutoposterSummary;
   sources: {
     github: SourceStatus;
     threads: SourceStatus;
     yoomoney: SourceStatus;
     votby?: SourceStatus;
+    autoposter?: SourceStatus;
   };
   available_update?: {
     current_version: string;
@@ -235,5 +278,8 @@ export interface AppConfigDto {
   yoomoney_notify_tray: boolean;
   votby_profile: string;
   votby_interval_mins: number;
+  autoposter_dir?: string;
+  autoposter_repo?: string;
+  autoposter_interval_mins?: number;
   layouts_json?: string;
 }

@@ -21,9 +21,10 @@
 - **GitHub Releases & Traffic (без 14-дневного ограничения):**
   - Публичные релизы и скачивания по каждому `.zip` / `.exe` работают даже без токена.
   - С Personal Access Token дополнительно собираются просмотры, уникальные посетители, клоны и источники переходов (включая трафик с `threads.com`), а ежедневные снимки сохраняются локально в `history.json`.
-- **Threads Analytics (гибридный сбор):**
+- **Threads Analytics (гибридный сбор) + Threads Autoposter:**
   - **Без Meta API**: в комплекте идёт локальное расширение для Chrome (`extension/`), которое считывает открытую в браузере сессию `threads.com` и отправляет статистику напрямую на `127.0.0.1:18420` (никаких внешних серверов).
   - **Официальный Threads Graph API**: для аккаунтов с токеном Meta for Developers.
+  - **Карточка Threads Autoposter**: отображение статуса очереди публикаций, ближайших запланированных и опубликованных постов, а также статуса GitHub Actions из локальной папки или репозитория GitHub.
   - Автоматический расчёт лучших часов постинга по медиане и пометки постов `Залёт` (`> 2×` медианы) / `Ниже медианы`.
 - **Донаты ЮMoney (OAuth API + страница сбора):**
   - Незаметная фоновая проверка поступлений через `yoomoney.ru/api/operation-history` с отображением суммы, комментариев и всплывающим уведомлением Windows о новом донате.
@@ -37,7 +38,7 @@
 
 ### Быстрый старт
 
-1. Скачайте `pulse-hud-v1.2.7-win64.zip` со страницы **[GitHub Releases](https://github.com/88888x88888x88888-ops/pulse-hud/releases/latest)** и распакуйте в любую папку.
+1. Скачайте `pulse-hud-v1.2.8-win64.zip` со страницы **[GitHub Releases](https://github.com/88888x88888x88888-ops/pulse-hud/releases/latest)** и распакуйте в любую папку.
 2. Запустите `pulse-hud.exe`.
 3. Откройте **Настройки** (иконка шестерёнки):
    - **GitHub**: укажите имя пользователя/организации (при желании — PAT для Traffic API).
@@ -79,7 +80,7 @@ cargo build --release
 - **Free-Form Modular Grid (`Customize grid` / `Lock grid`):** drag and freely resize any module card in both Analytics and HUD View (24-column snap canvas, persisted in `config.json` & `localStorage`), with the square Activity chart, Projects Donut, and Votby.ru card balanced side-by-side.
 - **Any Monitor, Windowed or Borderless Fullscreen HUD (`F11` / `Ctrl+1..3`):** move cleanly between displays from the custom titlebar or tray menu, pin on top, or view over LAN.
 - **Persistent Local Snapshots:** keeps daily GitHub view counts beyond GitHub's 14-day retention limit.
-- **Zero-Server Threads Chrome Extension (`extension/`):** reads your active `threads.com` session locally and pushes stats only to `127.0.0.1:18420`.
+- **Zero-Server Threads Chrome Extension (`extension/`) & Threads Autoposter Card:** reads your active `threads.com` session locally and pushes stats only to `127.0.0.1:18420`, plus tracks Autoposter queue, scheduled/published posts, and GitHub Actions workflow status from a local folder or GitHub repository.
 - **Silent Background Auto-Refresh & YooMoney Tray Alerts:** updates silently in the background and fires a native Windows notification when a new donation arrives.
 - **Modern Visualization Stack:** `shadcn/ui` + `Apache ECharts` + `transitions.dev` motion primitives + PNG snapshot export.
 

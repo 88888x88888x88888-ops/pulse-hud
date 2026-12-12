@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Switch from '@radix-ui/react-switch';
 import {
+  CalendarClock,
   Check,
   Copy,
   Download,
@@ -31,7 +32,7 @@ interface SettingsDialogProps {
   onSaveConfig: (patch: Record<string, unknown>) => Promise<AppConfigDto>;
 }
 
-type TabId = 'general' | 'github' | 'threads' | 'yoomoney' | 'votby' | 'updates' | 'about';
+type TabId = 'general' | 'github' | 'threads' | 'yoomoney' | 'votby' | 'autoposter' | 'updates' | 'about';
 
 function ToggleRow({
   label,
@@ -107,6 +108,10 @@ export function SettingsDialog({
   const [votbyProfile, setVotbyProfile] = useState('');
   const [votbyInterval, setVotbyInterval] = useState(15);
 
+  const [apRepo, setApRepo] = useState('');
+  const [apDir, setApDir] = useState('');
+  const [apInterval, setApInterval] = useState(5);
+
   // YooMoney OAuth token wizard state (kept strictly local in UI until exchanged)
   const [ymClientId, setYmClientId] = useState('');
   const [ymClientSecret, setYmClientSecret] = useState('');
@@ -156,6 +161,10 @@ export function SettingsDialog({
 
     setVotbyProfile(config.votby_profile || '');
     setVotbyInterval(config.votby_interval_mins || 15);
+
+    setApRepo(config.autoposter_repo || '');
+    setApDir(config.autoposter_dir || '');
+    setApInterval(config.autoposter_interval_mins || 5);
   }, [config, open]);
 
   const handleSave = async () => {
@@ -183,6 +192,9 @@ export function SettingsDialog({
         yoomoney_notify_tray: ymNotify,
         votby_profile: votbyProfile.trim(),
         votby_interval_mins: Math.max(1, Number(votbyInterval) || 15),
+        autoposter_repo: apRepo.trim(),
+        autoposter_dir: apDir.trim(),
+        autoposter_interval_mins: Math.max(1, Number(apInterval) || 5),
       };
       if (ghToken.trim()) patch.github_token = ghToken.trim();
       if (threadsToken.trim()) patch.threads_token = threadsToken.trim();
@@ -280,6 +292,7 @@ export function SettingsDialog({
     { id: 'threads', label: t.settings.tabs.threads, icon: <MessageSquare className="w-4 h-4" /> },
     { id: 'yoomoney', label: t.settings.tabs.yoomoney, icon: <HeartHandshake className="w-4 h-4" /> },
     { id: 'votby', label: t.settings.tabs.votby, icon: <Lightbulb className="w-4 h-4" /> },
+    { id: 'autoposter', label: t.settings.tabs.autoposter, icon: <CalendarClock className="w-4 h-4" /> },
     { id: 'updates', label: t.settings.tabs.updates, icon: <RefreshCw className="w-4 h-4" /> },
     { id: 'about', label: t.settings.tabs.about, icon: <Info className="w-4 h-4" /> },
   ];
@@ -796,6 +809,51 @@ export function SettingsDialog({
                 </div>
               )}
 
+              {tab === 'autoposter' && (
+                <div className="flex flex-col gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-[#D6DFEC] mb-1.5">
+                      {t.settings.autoposterRepoLabel}
+                    </label>
+                    <input
+                      value={apRepo}
+                      onChange={(e) => setApRepo(e.target.value)}
+                      placeholder="88888x88888x88888-ops/threads-autoposter"
+                      className={inputCls}
+                    />
+                    <p className="text-[11px] text-[#96A6BD] mt-1.5 leading-relaxed">
+                      {t.settings.autoposterRepoHint}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-[#D6DFEC] mb-1.5">
+                      {t.settings.autoposterDirLabel}
+                    </label>
+                    <input
+                      value={apDir}
+                      onChange={(e) => setApDir(e.target.value)}
+                      placeholder="C:\_Projects\threads-autoposter"
+                      className={inputCls}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-[#D6DFEC] mb-1">
+                      {t.settings.autoposterIntervalLabel}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={1440}
+                      value={apInterval}
+                      onChange={(e) => setApInterval(Number(e.target.value))}
+                      className={`${inputCls} w-28`}
+                    />
+                  </div>
+                </div>
+              )}
+
               {tab === 'updates' && (
                 <div className="flex flex-col gap-4">
                   <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 flex items-center justify-between">
@@ -835,7 +893,7 @@ export function SettingsDialog({
               {tab === 'about' && (
                 <div className="flex flex-col gap-4 text-xs text-[#D6DFEC] leading-relaxed">
                   <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-                    <div className="text-base font-bold text-white">PulseHUD v{appVersion || '1.2.7'}</div>
+                    <div className="text-base font-bold text-white">PulseHUD v{appVersion || '1.2.8'}</div>
                     <p className="mt-2">{t.settings.aboutDesc}</p>
                   </div>
 

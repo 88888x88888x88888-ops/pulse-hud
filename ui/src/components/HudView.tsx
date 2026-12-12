@@ -5,6 +5,7 @@ import { MainTrendChart } from './MainTrendChart';
 import { ModularGrid, type ModularModuleItem } from './ModularGrid';
 import { RepoDonutCard } from './RepoDonutCard';
 import { VotbyCard } from './VotbyCard';
+import { AutoposterCard } from './AutoposterCard';
 import { COPY } from '../lib/i18n';
 import type { GridItemLayout } from '../lib/layout';
 import type { DashboardResponse, DailyPoint, Lang } from '../types';
@@ -20,6 +21,8 @@ interface HudViewProps {
   onCommitLayout: (next: GridItemLayout[]) => void;
   onCheckVotby: () => void;
   onOpenVotbySettings: () => void;
+  onCheckAutoposter: () => void;
+  onOpenAutoposterSettings: () => void;
   onChartReady?: (instance: echartsType.ECharts | null) => void;
 }
 
@@ -34,6 +37,8 @@ export function HudView({
   onCommitLayout,
   onCheckVotby,
   onOpenVotbySettings,
+  onCheckAutoposter,
+  onOpenAutoposterSettings,
   onChartReady,
 }: HudViewProps) {
   const t = COPY[lang];
@@ -57,6 +62,21 @@ export function HudView({
         id: 'donut',
         title: t.modules.donut,
         render: () => <RepoDonutCard lang={lang} repos={data.repos} compact />,
+      },
+      {
+        id: 'autoposter',
+        title: t.modules.autoposter,
+        render: () => (
+          <AutoposterCard
+            lang={lang}
+            autoposter={data.autoposter}
+            source={data.sources.autoposter}
+            checking={checkingVotby}
+            compact
+            onCheckNow={onCheckAutoposter}
+            onOpenSettings={onOpenAutoposterSettings}
+          />
+        ),
       },
       {
         id: 'votby',
@@ -83,9 +103,13 @@ export function HudView({
       data.votby_summary,
       data.votby_ideas,
       data.sources.votby,
+      data.autoposter,
+      data.sources.autoposter,
       checkingVotby,
       onCheckVotby,
       onOpenVotbySettings,
+      onCheckAutoposter,
+      onOpenAutoposterSettings,
       onChartReady,
     ],
   );

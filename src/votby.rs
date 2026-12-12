@@ -186,6 +186,7 @@ fn parse_votby_page(body: &Value) -> Result<ParsedPage, String> {
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string(),
+            last_comment_at: String::new(),
             views,
             likes,
             bookmarks,
@@ -234,6 +235,47 @@ fn summarize_ideas(
         sum.ready_to_invest += idea.ready_to_invest;
     }
     sum
+}
+
+pub fn parse_latest_comment_at(body: &Value) -> Option<String> {
+    let items = body
+        .get("items")
+        .or_else(|| body.get("data"))
+        .and_then(|v| v.as_array())?;
+    items
+        .iter()
+        .filter_map(|c| {
+            c.get("createdAt")
+                .or_else(|| c.get("updatedAt"))
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        })
+        .max()
+}
+
+pub fn sort_ideas_by_last_comment(ideas: &mut [VotbyIdeaRecord]) {
+    ideas.sort_by(|a, b| {
+        let a_has = !a.last_comment_at.is_empty();
+        let b_has = !b.last_comment_at.is_empty();
+        b_has
+            .cmp(&a_has)
+            .then_with(|| b.last_comment_at.cmp(&a.last_comment_at))
+            .then_with(|| b.created_at.cmp(&a.created_at))
+    });
+}
+
+fn fetch_idea_latest_comment(agent: &ureq::Agent, idea_id: &str) -> Option<String> {
+    let url = format!("https://votby.ru/api/ideas/{idea_id}/comments?limit=10");
+    let resp = agent
+        .get(&url)
+        .set("Accept", "application/json")
+        .set("User-Agent", concat!("PulseHUD/", env!("CARGO_PKG_VERSION")))
+        .call()
+        .ok()?;
+    let body: Value = resp.into_json().ok()?;
+    parse_latest_comment_at(&body)
 }
 
 pub fn fetch_votby_snapshot(cfg: &AppConfig) -> (Vec<VotbyIdeaRecord>, VotbySummary, SourceStatus) {
@@ -353,8 +395,15 @@ pub fn fetch_votby_snapshot(cfg: &AppConfig) -> (Vec<VotbyIdeaRecord>, VotbySumm
         offset += limit;
     }
 
-    // Sort newest published ideas first
-    all_ideas.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    for idea in &mut all_ideas {
+        if idea.comments > 0 {
+            if let Some(ts) = fetch_idea_latest_comment(&agent, &idea.id) {
+                idea.last_comment_at = ts;
+            }
+        }
+    }
+
+    sort_ideas_by_last_comment(&mut all_ideas);
 
     let summary = summarize_ideas(user_id, user_name, followers_count, total_user_ideas, &all_ideas);
     let msg = format!(
@@ -459,5 +508,60 @@ mod tests {
         assert_eq!(summary.total_user_ideas, 6);
         assert_eq!(summary.total_votes, 8);
         assert_eq!(summary.ready_to_use, 5);
+    }
+
+    #[test]
+    fn parses_latest_comment_timestamp_from_comments_response() {
+        let resp = json!({
+            "items": [
+                { "id": "1", "createdAt": "2026-12-07T15:50:54.594Z" },
+                { "id": "2", "createdAt": "2026-12-07T16:35:43.538Z" },
+                { "id": "3", "createdAt": "2026-12-07T16:01:00.000Z" }
+            ]
+        });
+        assert_eq!(
+            parse_latest_comment_at(&resp).as_deref(),
+            Some("2026-12-07T16:35:43.538Z")
+        );
+        assert_eq!(parse_latest_comment_at(&json!({ "items": [] })), None);
+    }
+
+    #[test]
+    fn sorts_ideas_by_latest_comment_descending_with_fallback() {
+        let mut ideas = vec![
+            VotbyIdeaRecord {
+                id: "no-comments-newer".into(),
+                created_at: "2026-12-07T12:00:00Z".into(),
+                ..Default::default()
+            },
+            VotbyIdeaRecord {
+                id: "older-comment".into(),
+                created_at: "2026-12-07T08:00:00Z".into(),
+                last_comment_at: "2026-12-07T14:00:00Z".into(),
+                ..Default::default()
+            },
+            VotbyIdeaRecord {
+                id: "latest-comment".into(),
+                created_at: "2026-12-06T08:00:00Z".into(),
+                last_comment_at: "2026-12-07T18:30:00Z".into(),
+                ..Default::default()
+            },
+            VotbyIdeaRecord {
+                id: "no-comments-older".into(),
+                created_at: "2026-12-05T12:00:00Z".into(),
+                ..Default::default()
+            },
+        ];
+        sort_ideas_by_last_comment(&mut ideas);
+        let ordered: Vec<&str> = ideas.iter().map(|i| i.id.as_str()).collect();
+        assert_eq!(
+            ordered,
+            vec![
+                "latest-comment",
+                "older-comment",
+                "no-comments-newer",
+                "no-comments-older"
+            ]
+        );
     }
 }

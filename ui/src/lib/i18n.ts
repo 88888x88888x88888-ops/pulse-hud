@@ -35,6 +35,7 @@ export const COPY = {
       trend: 'Динамика GitHub и Threads',
       donut: 'Проекты (доли)',
       votby: 'Вот бы! — Идеи',
+      autoposter: 'Автопостер Threads',
       releases: 'Релизы и трафик GitHub',
       threads: 'Аналитика Threads',
       donations: 'Донаты ЮMoney',
@@ -98,16 +99,38 @@ export const COPY = {
       votbyConfigure: 'Указать профиль votby.ru в настройках',
       votbyNoIdeas: 'Опубликованные идеи пока не найдены (идеи на модерации появятся здесь автоматически после публикации).',
       votbyPublishedLabel: 'Опубликовано',
+      votbyFollowersLabel: 'Подписчики',
       votbyViewsLabel: 'Просмотры',
       votbyLikesLabel: 'Лайки',
       votbyBookmarksLabel: 'Закладки',
       votbyCommentsLabel: 'Комментарии',
       votbyVotesLabel: 'Голоса',
+      votbyLastCommentPrefix: 'комм.',
       votbyPay: 'Готов платить',
       votbyUse: 'Готов использовать',
       votbyParticipate: 'Готов участвовать',
       votbyInvest: 'Готов инвестировать',
       votbyOpenProfile: 'Профиль',
+      autoposterTitle: 'Автопостер Threads',
+      autoposterSub: 'Очередь публикаций, черновики и статус GitHub Actions',
+      autoposterConfigure: 'Укажите папку или GitHub-репозиторий автопостера в настройках',
+      autoposterSendOn: 'Отправка ВКЛ',
+      autoposterSendOff: 'Пауза',
+      autoposterAutoRefresh: 'Auto-Refresh',
+      autoposterQueue: 'Очередь',
+      autoposterDrafts: 'Черновики',
+      autoposterPublished: 'Вышло',
+      autoposterActions: 'Actions',
+      autoposterNoUpcoming: 'Очередь пуста — запланированных постов нет.',
+      autoposterRecentTitle: 'Недавно вышли',
+      autoposterStateScheduled: 'Одобрен',
+      autoposterStateDue: 'К выходу',
+      autoposterStateOverdue: 'Просрочен',
+      autoposterStateDraft: 'Черновик',
+      autoposterRunOk: 'Actions ОК',
+      autoposterRunRunning: 'Выполняется…',
+      autoposterRunErr: 'Ошибка Actions',
+      autoposterCommentTag: '+коммент',
     },
     settings: {
       title: 'Настройки PulseHUD',
@@ -117,6 +140,7 @@ export const COPY = {
         threads: 'Threads',
         yoomoney: 'ЮMoney',
         votby: 'Вот бы!',
+        autoposter: 'Автопостер',
         updates: 'Обновления',
         about: 'О программе',
       },
@@ -167,6 +191,10 @@ export const COPY = {
       votbyProfileLabel: 'Ссылка на профиль votby.ru или User UUID',
       votbyProfileHint: 'Вставьте https://votby.ru/profile/... или UUID. Токены и cookie не требуются — все опубликованные и будущие идеи подтягиваются автоматически через публичный API без накрутки просмотров.',
       votbyIntervalLabel: 'Интервал опроса «Вот бы!» (мин.)',
+      autoposterRepoLabel: 'GitHub-репозиторий автопостера (owner/repo или URL)',
+      autoposterRepoHint: 'Для приватного репозитория (например, 88888x88888x88888-ops/threads-autoposter) используется ваш GitHub Token или активная сессия gh CLI — это позволяет видеть актуальный статус Actions и опубликованные посты даже без git pull.',
+      autoposterDirLabel: 'Локальная папка автопостера (резервный / локальный источник)',
+      autoposterIntervalLabel: 'Интервал проверки автопостера (мин.)',
       currentVersion: 'Текущая версия',
       checkUpdates: 'Проверить обновления',
       installUpdate: 'Установить обновление',
@@ -213,6 +241,7 @@ export const COPY = {
       trend: 'GitHub & Threads Trend',
       donut: 'Projects Share',
       votby: 'Votby.ru — Ideas',
+      autoposter: 'Threads Autoposter',
       releases: 'GitHub Releases & Traffic',
       threads: 'Threads Analytics',
       donations: 'YooMoney Donations',
@@ -276,16 +305,38 @@ export const COPY = {
       votbyConfigure: 'Set votby.ru profile in Settings',
       votbyNoIdeas: 'No published ideas found yet (pending-moderation ideas appear automatically once published).',
       votbyPublishedLabel: 'Published',
+      votbyFollowersLabel: 'Followers',
       votbyViewsLabel: 'Views',
       votbyLikesLabel: 'Likes',
       votbyBookmarksLabel: 'Bookmarks',
       votbyCommentsLabel: 'Comments',
       votbyVotesLabel: 'Votes',
+      votbyLastCommentPrefix: 'comment',
       votbyPay: 'Ready to pay',
       votbyUse: 'Ready to use',
       votbyParticipate: 'Ready to join',
       votbyInvest: 'Ready to invest',
       votbyOpenProfile: 'Profile',
+      autoposterTitle: 'Threads Autoposter',
+      autoposterSub: 'Publishing queue, drafts & GitHub Actions status',
+      autoposterConfigure: 'Set Autoposter folder or GitHub repository in Settings',
+      autoposterSendOn: 'Send ON',
+      autoposterSendOff: 'Paused',
+      autoposterAutoRefresh: 'Auto-Refresh',
+      autoposterQueue: 'Queued',
+      autoposterDrafts: 'Drafts',
+      autoposterPublished: 'Published',
+      autoposterActions: 'Actions',
+      autoposterNoUpcoming: 'Queue is empty — no scheduled posts.',
+      autoposterRecentTitle: 'Recently published',
+      autoposterStateScheduled: 'Approved',
+      autoposterStateDue: 'Due now',
+      autoposterStateOverdue: 'Overdue',
+      autoposterStateDraft: 'Draft',
+      autoposterRunOk: 'Actions OK',
+      autoposterRunRunning: 'Running…',
+      autoposterRunErr: 'Actions error',
+      autoposterCommentTag: '+reply',
     },
     settings: {
       title: 'PulseHUD Settings',
@@ -295,6 +346,7 @@ export const COPY = {
         threads: 'Threads',
         yoomoney: 'YooMoney',
         votby: 'Votby.ru',
+        autoposter: 'Autoposter',
         updates: 'Updates',
         about: 'About',
       },
@@ -345,6 +397,10 @@ export const COPY = {
       votbyProfileLabel: 'votby.ru profile URL or User UUID',
       votbyProfileHint: 'Paste https://votby.ru/profile/... or your UUID. No tokens or cookies needed — newly published ideas are tracked automatically via public API without incrementing views.',
       votbyIntervalLabel: 'Votby.ru refresh interval (min)',
+      autoposterRepoLabel: 'Autoposter GitHub repository (owner/repo or URL)',
+      autoposterRepoHint: 'Private repos (e.g. 88888x88888x88888-ops/threads-autoposter) reuse your GitHub Token or gh CLI session so HUD shows live Actions status and newly published posts even without git pull.',
+      autoposterDirLabel: 'Local Autoposter folder (local / fallback source)',
+      autoposterIntervalLabel: 'Autoposter refresh interval (min)',
       currentVersion: 'Current version',
       checkUpdates: 'Check for updates',
       installUpdate: 'Install update',
@@ -390,4 +446,46 @@ export function formatRelativeTime(iso: string | null | undefined, lang: Lang): 
   if (hrs < 24) return lang === 'ru' ? `${hrs} ч. назад` : `${hrs}h ago`;
   const days = Math.floor(hrs / 24);
   return lang === 'ru' ? `${days} дн. назад` : `${days}d ago`;
+}
+
+export function formatPublishCountdown(
+  publishAt: string | null | undefined,
+  lang: Lang,
+  now: Date = new Date(),
+): string {
+  if (!publishAt || !publishAt.trim()) {
+    return lang === 'ru' ? 'без даты' : 'unscheduled';
+  }
+  const normalized = publishAt.trim().replace(' ', 'T');
+  const ts = Date.parse(normalized);
+  if (Number.isNaN(ts)) return publishAt;
+  const diffMins = Math.round((ts - now.getTime()) / 60000);
+  if (diffMins < -5) {
+    const agoMins = Math.abs(diffMins);
+    if (agoMins < 60) return lang === 'ru' ? `${agoMins} мин. назад` : `${agoMins}m ago`;
+    const agoHrs = Math.floor(agoMins / 60);
+    return lang === 'ru' ? `${agoHrs} ч. назад` : `${agoHrs}h ago`;
+  }
+  if (diffMins <= 1) return lang === 'ru' ? 'сейчас' : 'due now';
+  if (diffMins < 60) return lang === 'ru' ? `через ${diffMins} мин` : `in ${diffMins}m`;
+  const hrs = Math.floor(diffMins / 60);
+  const remMins = diffMins % 60;
+  if (hrs < 24) {
+    return lang === 'ru'
+      ? remMins > 0
+        ? `через ${hrs} ч ${remMins} м`
+        : `через ${hrs} ч`
+      : remMins > 0
+        ? `in ${hrs}h ${remMins}m`
+        : `in ${hrs}h`;
+  }
+  const days = Math.floor(hrs / 24);
+  const remHrs = hrs % 24;
+  return lang === 'ru'
+    ? remHrs > 0
+      ? `через ${days} д ${remHrs} ч`
+      : `через ${days} д`
+    : remHrs > 0
+      ? `in ${days}d ${remHrs}h`
+      : `in ${days}d`;
 }

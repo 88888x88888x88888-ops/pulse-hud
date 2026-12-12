@@ -144,6 +144,8 @@ pub struct VotbyIdeaRecord {
     pub stage: String,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(default)]
+    pub last_comment_at: String,
     pub views: u64,
     pub likes: u64,
     pub bookmarks: u64,
@@ -174,12 +176,57 @@ pub struct VotbySummary {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct AutoposterWorkflowRun {
+    pub id: u64,
+    pub status: String,
+    pub conclusion: String,
+    pub event: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub html_url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct AutoposterPostItem {
+    pub id: String,
+    pub filename: String,
+    pub publish_at: String,
+    pub approved: bool,
+    pub language: String,
+    pub networks: Vec<String>,
+    pub preview: String,
+    pub media_count: usize,
+    pub has_comment: bool,
+    pub state: String,
+    pub published_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct AutoposterSummary {
+    pub source_mode: String,
+    pub post_send: bool,
+    pub actions_auto_refresh: bool,
+    pub content_languages: Vec<String>,
+    pub repo: String,
+    pub local_dir: String,
+    pub queued_count: usize,
+    pub draft_count: usize,
+    pub overdue_count: usize,
+    pub published_count: usize,
+    pub last_run: Option<AutoposterWorkflowRun>,
+    pub upcoming: Vec<AutoposterPostItem>,
+    pub recent_published: Vec<AutoposterPostItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SourcesMap {
     pub github: SourceStatus,
     pub threads: SourceStatus,
     pub yoomoney: SourceStatus,
     #[serde(default)]
     pub votby: SourceStatus,
+    #[serde(default)]
+    pub autoposter: SourceStatus,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -198,6 +245,8 @@ pub struct SnapshotHistory {
     pub votby_ideas: Vec<VotbyIdeaRecord>,
     #[serde(default)]
     pub votby_summary: VotbySummary,
+    #[serde(default)]
+    pub autoposter: AutoposterSummary,
     #[serde(default)]
     pub available_update: Option<UpdateCheckResult>,
 }
@@ -290,6 +339,7 @@ pub struct DashboardDto {
     pub fundraise: FundraiseProgress,
     pub votby_ideas: Vec<VotbyIdeaRecord>,
     pub votby_summary: VotbySummary,
+    pub autoposter: AutoposterSummary,
     pub sources: SourcesMap,
     pub available_update: Option<UpdateCheckResult>,
 }
@@ -456,6 +506,18 @@ pub fn merge_votby_snapshot(
         hist.votby_summary = summary;
     }
     hist.sources.votby = status;
+    hist.revision = hist.revision.saturating_add(1);
+}
+
+pub fn merge_autoposter_snapshot(
+    hist: &mut SnapshotHistory,
+    summary: AutoposterSummary,
+    status: SourceStatus,
+) {
+    if status.state != "error" {
+        hist.autoposter = summary;
+    }
+    hist.sources.autoposter = status;
     hist.revision = hist.revision.saturating_add(1);
 }
 
@@ -922,6 +984,7 @@ pub fn build_dashboard(
         fundraise: hist.fundraise.clone(),
         votby_ideas: hist.votby_ideas.clone(),
         votby_summary: hist.votby_summary.clone(),
+        autoposter: hist.autoposter.clone(),
         sources: hist.sources.clone(),
         available_update: hist.available_update.clone(),
     }
@@ -1195,6 +1258,7 @@ fn build_demo_dashboard(cfg: &AppConfig, period: &str, selected_repo: &str) -> D
                 stage: if is_ru { "Действующий проект".into() } else { "Live Product".into() },
                 created_at: (today - Duration::days(9)).format("%Y-%m-%dT10:00:00Z").to_string(),
                 updated_at: Utc::now().to_rfc3339(),
+                last_comment_at: (today - Duration::hours(3)).format("%Y-%m-%dT10:00:00Z").to_string(),
                 views: 77,
                 likes: 6,
                 bookmarks: 2,
@@ -1222,11 +1286,101 @@ fn build_demo_dashboard(cfg: &AppConfig, period: &str, selected_repo: &str) -> D
             ready_to_participate: 2,
             ready_to_invest: 0,
         },
+        autoposter: AutoposterSummary {
+            source_mode: "hybrid".to_string(),
+            post_send: true,
+            actions_auto_refresh: true,
+            content_languages: vec!["ru".to_string(), "en".to_string()],
+            repo: "demo/threads-autoposter".to_string(),
+            local_dir: String::new(),
+            queued_count: 2,
+            draft_count: 1,
+            overdue_count: 0,
+            published_count: 2,
+            last_run: Some(AutoposterWorkflowRun {
+                id: 1001,
+                status: "completed".to_string(),
+                conclusion: "success".to_string(),
+                event: "schedule".to_string(),
+                created_at: Utc::now().to_rfc3339(),
+                updated_at: Utc::now().to_rfc3339(),
+                html_url: "https://github.com".to_string(),
+            }),
+            upcoming: vec![
+                AutoposterPostItem {
+                    id: "demo-ap-1".to_string(),
+                    filename: "2026-12-08-pinshot-tray-ru.md".to_string(),
+                    publish_at: format!("{} 11:00", today.format("%Y-%m-%d")),
+                    approved: true,
+                    language: "ru".to_string(),
+                    networks: vec!["threads".to_string()],
+                    preview: if is_ru {
+                        "У всех после Win+Shift+S папка со скриншотами превращается в кладбище файлов?".into()
+                    } else {
+                        "PinShot v1.1.5 — native tray screenshot renamer in Rust.".into()
+                    },
+                    media_count: 1,
+                    has_comment: true,
+                    state: "scheduled".to_string(),
+                    published_url: None,
+                },
+                AutoposterPostItem {
+                    id: "demo-ap-2".to_string(),
+                    filename: "2026-12-08-ai-diary-offline-en.md".to_string(),
+                    publish_at: format!("{} 17:00", today.format("%Y-%m-%d")),
+                    approved: true,
+                    language: "en".to_string(),
+                    networks: vec!["threads".to_string()],
+                    preview: "I wanted an Android personal diary I could actually talk to — strictly offline.".into(),
+                    media_count: 1,
+                    has_comment: true,
+                    state: "scheduled".to_string(),
+                    published_url: None,
+                },
+                AutoposterPostItem {
+                    id: "demo-ap-3".to_string(),
+                    filename: "2026-12-09-apps-catalog-ru.md".to_string(),
+                    publish_at: String::new(),
+                    approved: false,
+                    language: "ru".to_string(),
+                    networks: vec!["threads".to_string()],
+                    preview: if is_ru {
+                        "Черновик: общий каталог бесплатных утилит для Windows и Android.".into()
+                    } else {
+                        "Draft: catalog of free Windows & Android utilities.".into()
+                    },
+                    media_count: 1,
+                    has_comment: false,
+                    state: "draft".to_string(),
+                    published_url: None,
+                },
+            ],
+            recent_published: vec![
+                AutoposterPostItem {
+                    id: "demo-pub-1".to_string(),
+                    filename: "2026-12-07-multi-monitor-tray-dimmer-ru.md".to_string(),
+                    publish_at: format!("{} 14:45", (today - Duration::days(1)).format("%Y-%m-%d")),
+                    approved: true,
+                    language: "ru".to_string(),
+                    networks: vec!["threads".to_string()],
+                    preview: if is_ru {
+                        "Собрал себе Multi-Monitor Tray Dimmer — крошечную утилиту в трее на Rust.".into()
+                    } else {
+                        "Built Multi-Monitor Tray Dimmer — lightweight tray utility in Rust.".into()
+                    },
+                    media_count: 1,
+                    has_comment: true,
+                    state: "published".to_string(),
+                    published_url: Some("https://www.threads.com".to_string()),
+                },
+            ],
+        },
         sources: SourcesMap {
             github: SourceStatus { state: "demo".into(), last_sync_at: Some(Utc::now().to_rfc3339()), message: "Demo".into() },
             threads: SourceStatus { state: "demo".into(), last_sync_at: Some(Utc::now().to_rfc3339()), message: "Demo".into() },
             yoomoney: SourceStatus { state: "demo".into(), last_sync_at: Some(Utc::now().to_rfc3339()), message: "Demo".into() },
             votby: SourceStatus { state: "demo".into(), last_sync_at: Some(Utc::now().to_rfc3339()), message: "Demo".into() },
+            autoposter: SourceStatus { state: "demo".into(), last_sync_at: Some(Utc::now().to_rfc3339()), message: "Demo".into() },
         },
         available_update: None,
     }

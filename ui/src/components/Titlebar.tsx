@@ -29,6 +29,7 @@ interface TitlebarProps {
     threads: SourceStatus;
     yoomoney: SourceStatus;
     votby?: SourceStatus;
+    autoposter?: SourceStatus;
   };
   onSelectMonitor: (monitorId: number) => void;
   onToggleFullscreen: () => void;
@@ -100,7 +101,7 @@ export function Titlebar({
             {t.appName}
           </span>
           <span className="ph-tabular text-[11px] text-[#96A6BD] px-1.5 py-0.5 rounded bg-white/5 border border-white/10 whitespace-nowrap">
-            v{appVersion || '1.2.7'}
+            v{appVersion || '1.2.8'}
           </span>
           {availableUpdateVersion && (
             <button
@@ -151,6 +152,15 @@ export function Titlebar({
           >
             <span className={`w-1.5 h-1.5 rounded-full ${dotColor(sources?.votby)}`} />
             {lang === 'ru' ? 'Вот бы!' : 'Votby'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSettings('autoposter')}
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 whitespace-nowrap cursor-pointer transition-colors"
+            title={sources?.autoposter?.message ?? 'Autoposter'}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${dotColor(sources?.autoposter)}`} />
+            {lang === 'ru' ? 'Посты' : 'Queue'}
           </button>
           <span className="text-[#96A6BD] ml-1 whitespace-nowrap">
             {manualRefreshing ? t.syncing : `${t.syncedAgo}: ${formatRelativeTime(lastSyncIso, lang)}`}
